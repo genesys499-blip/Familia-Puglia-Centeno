@@ -1,3 +1,81 @@
+var FPC_SUPABASE_URL = "https://wxcybaqtqsnvgnmrnjqz.supabase.co";
+var FPC_SUPABASE_KEY = "sb_publishable_DZ-59H1u7lI1oTAYEH2gOA_7i-mdyi4";
+var FPC_HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
+var FPC_SHIFTS_KEY = "fpc_shifts_annual_2026_v1";
+
+var fpcShiftsDb = (typeof supabaseClient !== "undefined" && supabaseClient)
+  ? supabaseClient
+  : ((window.supabase && window.supabase.createClient)
+      ? window.supabase.createClient(FPC_SUPABASE_URL, FPC_SUPABASE_KEY)
+      : null);
+
+function saveShiftsState() {
+  try {
+    if (typeof shiftsByYear !== "undefined") {
+      localStorage.setItem(FPC_SHIFTS_KEY, JSON.stringify(shiftsByYear));
+    }
+  } catch (e) {}
+
+  if (typeof refreshUserSummaryCards === "function") {
+    refreshUserSummaryCards();
+  }
+
+  if (!fpcShiftsDb || typeof shiftsByYear === "undefined") return;
+
+  var nowIso = new Date().toISOString();
+
+  fpcShiftsDb
+    .from("app_records")
+    .select("id")
+    .eq("household_id", FPC_HOUSEHOLD_ID)
+    .eq("record_type", "shifts_annual")
+    .maybeSingle()
+    .then(function(existingRes) {
+      if (existingRes.error) {
+        console.warn("Error consultando turnos:", existingRes.error.message);
+        return;
+      }
+
+      if (existingRes.data && existingRes.data.id) {
+        return fpcShiftsDb
+          .from("app_records")
+          .update({
+            data: shiftsByYear,
+            scope: "shared",
+            updated_at: nowIso
+          })
+          .eq("id", existingRes.data.id)
+          .then(function(updRes) {
+            if (updRes.error) {
+              console.warn("No se pudo actualizar en Supabase:", updRes.error.message);
+            } else {
+              console.log("Turnos actualizados en la nube");
+            }
+          });
+      }
+
+      return fpcShiftsDb
+        .from("app_records")
+        .insert({
+          household_id: FPC_HOUSEHOLD_ID,
+          record_type: "shifts_annual",
+          scope: "shared",
+          data: shiftsByYear,
+          updated_at: nowIso
+        })
+        .then(function(insRes) {
+          if (insRes.error) {
+            console.warn("No se pudo insertar en Supabase:", insRes.error.message);
+          } else {
+            console.log("Turnos guardados en la nube");
+          }
+        });
+    })
+    .catch(function(err) {
+      console.warn("Error de red al guardar turnos:", err);
+    });
+}
+
 /* SHIFTS CALENDAR MODULE */
 function selectShiftMonth(monthKey) {
   ACTIVE_MONTH = monthKey;
