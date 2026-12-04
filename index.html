@@ -695,6 +695,10 @@
       }
     }
 
+    // ==========================================
+    // MÓDULO DE TURNOS CONECTADO A SUPABASE
+    // ==========================================
+
     function loadAnnualShifts() {
       var store = {};
       try {
@@ -709,11 +713,103 @@
           }
         }
       } catch (e) {}
+
       ensureYearMonths(store, ACTIVE_YEAR);
+
+      if (supabaseClient) {
+        supabaseClient
+          .from('app_records')
+          .select('data')
+          .eq('household_id', HOUSEHOLD_ID)
+          .eq('record_type', 'shifts_annual')
+          .maybeSingle()
+          .then(function(res) {
+            if (res.data && res.data.data) {
+              shiftsByYear = res.data.data;
+              ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
+              try {
+                localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+              } catch(e) {}
+              refreshUserSummaryCards();
+              var sec = document.getElementById('seccion-dinamica');
+              var secTitle = document.getElementById('seccion-titulo');
+              if (sec && secTitle && secTitle.textContent.indexOf('Turnos') !== -1 && typeof renderShiftsCalendarModule === 'function') {
+                renderShiftsCalendarModule(sec);
+              }
+            }
+          })
+          .catch(function(err) {
+            console.warn('Error cargando turnos de la nube:', err);
+          });
+      }
+
       return store;
     }
 
     var shiftsByYear = loadAnnualShifts();
+
+    function saveShiftsState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+      } catch (e) {}
+
+      refreshUserSummaryCards();
+
+      if (!supabaseClient) return;
+
+      var nowIso = new Date().toISOString();
+
+      supabaseClient
+        .from('app_records')
+        .select('id')
+        .eq('household_id', HOUSEHOLD_ID)
+        .eq('record_type', 'shifts_annual')
+        .maybeSingle()
+        .then(function(existingRes) {
+          if (existingRes.error) {
+            console.warn('Error consultando registro de turnos:', existingRes.error.message);
+            return;
+          }
+
+          if (existingRes.data && existingRes.data.id) {
+            return supabaseClient
+              .from('app_records')
+              .update({
+                data: shiftsByYear,
+                scope: 'shared',
+                updated_at: nowIso
+              })
+              .eq('id', existingRes.data.id)
+              .then(function(updRes) {
+                if (updRes.error) {
+                  console.warn('No se pudo actualizar en Supabase:', updRes.error.message);
+                } else {
+                  console.log('Turnos actualizados en la nube ⚡');
+                }
+              });
+          }
+
+          return supabaseClient
+            .from('app_records')
+            .insert({
+              household_id: HOUSEHOLD_ID,
+              record_type: 'shifts_annual',
+              scope: 'shared',
+              data: shiftsByYear,
+              updated_at: nowIso
+            })
+            .then(function(insRes) {
+              if (insRes.error) {
+                console.warn('No se pudo insertar en Supabase:', insRes.error.message);
+              } else {
+                console.log('Turnos guardados por primera vez en la nube ⚡');
+              }
+            });
+        })
+        .catch(function(err) {
+          console.warn('Error de red al guardar turnos:', err);
+        });
+    }
 
     function getCurrentMonthMap() {
       ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
