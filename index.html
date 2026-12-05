@@ -188,7 +188,7 @@
 
     .chart-block { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 0.5rem; }
     .chart-row { background: rgba(0,0,0,0.22); border: 1px solid var(--border); border-radius: 8px; padding: 0.65rem; }
-    .chart-label-line { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem; }
+    .chart-label-line { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem; gap: 0.4rem; }
 
     .profile-form-group { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.75rem; }
     .profile-form-group label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
@@ -637,7 +637,7 @@
         var raw = localStorage.getItem(STORAGE_KEY_STREAKS);
         if (raw) return JSON.parse(raw);
       } catch(e) {}
-      return { yo: { streak: 4, total: 14 }, clara: { streak: 4, total: 18 } };
+      return { yo: { streak: 0, total: 0 }, clara: { streak: 0, total: 0 } };
     }
     var streaksData = loadStreaks();
 
@@ -906,14 +906,7 @@
     }
 
     function getDefaultWorkoutLogs() {
-      return {
-        yo: [
-          { date: "26/11", zone: "Espalda & Core (Casa)", status: "🟢 Excelente", weight: "62", note: "Bird-Dog y Remo completados. Cero dolor." }
-        ],
-        clara: [
-          { date: "27/11", zone: "Circuito Gym Trabajo (8 ej)", status: "🟢 Excelente", weight: "64", note: "Polea abdomen, jalón, cuádriceps, poleas unilaterales, 2km cinta (13m51s), plancha 1 min y abdomen V (2x15)." }
-        ]
-      };
+      return { yo: [], clara: [] };
     }
 
     function loadWorkoutLogs() {
@@ -1258,10 +1251,221 @@
       for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('show');
     }
 
+    /* =========================================================
+       GRÁFICOS DE PROGRESOS (CON DATOS REALES, CALORÍAS Y PESO)
+       ========================================================= */
+
+    function getRealWorkoutStatsForUser(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      var sessionsCount = 0;
+      try {
+        var rawLoads = localStorage.getItem("fpc_workout_progress_loads_v1");
+        if (rawLoads) {
+          var parsedLoads = JSON.parse(rawLoads);
+          if (parsedLoads && Array.isArray(parsedLoads[profileKey])) {
+            sessionsCount = parsedLoads[profileKey].length;
+          }
+        }
+      } catch (e) {}
+
+      var streakCount = 0;
+      var weeklyCount = 0;
+      try {
+        var rawStreak = localStorage.getItem("fpc_workout_streak_tracker_v2");
+        if (rawStreak) {
+          var parsedStreak = JSON.parse(rawStreak);
+          if (parsedStreak && parsedStreak[profileKey]) {
+            streakCount = Number(parsedStreak[profileKey].currentStreak) || 0;
+            weeklyCount = Number(parsedStreak[profileKey].weeklySessions) || 0;
+          }
+        }
+      } catch (e) {}
+
+      return { sessions: sessionsCount, streak: streakCount, weekly: weeklyCount };
+    }
+
+    function resetProgressWorkoutAndStreak() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawLoads = localStorage.getItem("fpc_workout_progress_loads_v1");
+        var loadsObj = rawLoads ? JSON.parse(rawLoads) : { yo: [], clara: [] };
+        if (!loadsObj || typeof loadsObj !== 'object') loadsObj = { yo: [], clara: [] };
+        loadsObj[profileKey] = [];
+        localStorage.setItem("fpc_workout_progress_loads_v1", JSON.stringify(loadsObj));
+        if (typeof workoutProgressLoads === 'object' && workoutProgressLoads) {
+          workoutProgressLoads[profileKey] = [];
+        }
+      } catch (e) {}
+
+      try {
+        var rawStreak = localStorage.getItem("fpc_workout_streak_tracker_v2");
+        var stObj = rawStreak ? JSON.parse(rawStreak) : {};
+        if (!stObj || typeof stObj !== 'object') stObj = {};
+        var now = new Date();
+        var dateCopy = new Date(now.getTime());
+        dateCopy.setHours(0, 0, 0, 0);
+        dateCopy.setDate(dateCopy.getDate() + 4 - (dateCopy.getDay() || 7));
+        var yr = dateCopy.getFullYear();
+        var yrStart = new Date(yr, 0, 1);
+        var wkNo = Math.ceil((((dateCopy - yrStart) / 86400000) + 1) / 7);
+        var wkKey = yr + "-W" + (wkNo < 10 ? "0" : "") + wkNo;
+        stObj[profileKey] = { currentStreak: 0, currentWeekKey: wkKey, weeklySessions: 0, goalBonusAwarded: false };
+        localStorage.setItem("fpc_workout_streak_tracker_v2", JSON.stringify(stObj));
+        if (typeof streakTracker === 'object' && streakTracker) {
+          streakTracker[profileKey] = stObj[profileKey];
+        }
+      } catch (e) {}
+
+      renderProgressCharts();
+    }
+
+    function getDailyCaloriesHistoryForUser(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      var list = [];
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        if (!rawNut) return list;
+        var parsedNut = JSON.parse(rawNut);
+        var userDays = (parsedNut && parsedNut[profileKey] && typeof parsedNut[profileKey] === 'object')
+          ? parsedNut[profileKey]
+          : {};
+
+        var deltas = { mantenimiento: 0, perdida: -400, masa: 300 };
+        var dateKeys = Object.keys(userDays).sort().reverse();
+
+        for (var i = 0; i < dateKeys.length; i++) {
+          var dKey = dateKeys[i];
+          var rec = userDays[dKey];
+          if (!rec || typeof rec !== 'object') continue;
+
+          var consumed = 0;
+          var prot = 0;
+          var carbs = 0;
+          var fat = 0;
+          var meals = rec.meals || {};
+          var slotNames = ['desayuno', 'almuerzo', 'merienda', 'cena'];
+
+          for (var s = 0; s < slotNames.length; s++) {
+            var arr = meals[slotNames[s]];
+            if (Array.isArray(arr)) {
+              for (var j = 0; j < arr.length; j++) {
+                var it = arr[j];
+                consumed += Number(it.kcal) || 0;
+                prot += Number(it.protein) || 0;
+                carbs += Number(it.carbs) || 0;
+                fat += Number(it.fat) || 0;
+              }
+            }
+          }
+
+          var maint = Number(rec.maintenanceKcal) || 2000;
+          var delta = deltas[rec.goalMode] !== undefined ? deltas[rec.goalMode] : 0;
+          var target = Math.max(900, maint + delta);
+          var watchKcal = Math.max(0, Number(rec.watchBurnedKcal) || 0);
+          var balanceVsTarget = Math.round(consumed - target);
+          var diffVsWatch = Math.round(consumed - watchKcal);
+
+          list.push({
+            dateKey: dKey,
+            consumed: Math.round(consumed),
+            target: Math.round(target),
+            watchKcal: Math.round(watchKcal),
+            protein: Math.round(prot * 10) / 10,
+            carbs: Math.round(carbs * 10) / 10,
+            fat: Math.round(fat * 10) / 10,
+            balanceVsTarget: balanceVsTarget,
+            diffVsWatch: diffVsWatch
+          });
+        }
+      } catch (e) {}
+      return list;
+    }
+
+    function deleteProgressNutritionDay(dateKey) {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        if (!rawNut) return;
+        var parsedNut = JSON.parse(rawNut);
+        if (parsedNut && parsedNut[profileKey] && parsedNut[profileKey][dateKey]) {
+          delete parsedNut[profileKey][dateKey];
+          localStorage.setItem("fpc_workout_nutrition_log_v1", JSON.stringify(parsedNut));
+          if (typeof nutritionLog === 'object' && nutritionLog && nutritionLog[profileKey]) {
+            delete nutritionLog[profileKey][dateKey];
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function clearProgressNutritionHistory() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        var parsedNut = rawNut ? JSON.parse(rawNut) : { yo: {}, clara: {} };
+        if (!parsedNut || typeof parsedNut !== 'object') parsedNut = { yo: {}, clara: {} };
+        parsedNut[profileKey] = {};
+        localStorage.setItem("fpc_workout_nutrition_log_v1", JSON.stringify(parsedNut));
+        if (typeof nutritionLog === 'object' && nutritionLog) {
+          nutritionLog[profileKey] = {};
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function getWeightHistoryForProgress(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        if (!rawProf) return [];
+        var parsedProf = JSON.parse(rawProf);
+        if (parsedProf && parsedProf[profileKey] && Array.isArray(parsedProf[profileKey].weightHistory)) {
+          return parsedProf[profileKey].weightHistory;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function deleteProgressWeightEntry(entryId) {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        if (!rawProf) return;
+        var parsedProf = JSON.parse(rawProf);
+        if (parsedProf && parsedProf[profileKey] && Array.isArray(parsedProf[profileKey].weightHistory)) {
+          parsedProf[profileKey].weightHistory = parsedProf[profileKey].weightHistory.filter(function(w) {
+            return w.id !== entryId;
+          });
+          localStorage.setItem("fpc_workout_body_profile_v1", JSON.stringify(parsedProf));
+          if (typeof bodyProfileLog === 'object' && bodyProfileLog && bodyProfileLog[profileKey]) {
+            bodyProfileLog[profileKey].weightHistory = parsedProf[profileKey].weightHistory;
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function clearProgressWeightHistory() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        var parsedProf = rawProf ? JSON.parse(rawProf) : {};
+        if (parsedProf && parsedProf[profileKey]) {
+          parsedProf[profileKey].weightHistory = [];
+          localStorage.setItem("fpc_workout_body_profile_v1", JSON.stringify(parsedProf));
+          if (typeof bodyProfileLog === 'object' && bodyProfileLog && bodyProfileLog[profileKey]) {
+            bodyProfileLog[profileKey].weightHistory = [];
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
     function renderProgressCharts() {
       var container = document.getElementById('progresos-dinamica');
       if (!container) return;
 
+      var profileLabel = getUserDisplayName(currentUser);
       var yoEco = economyData.profiles.yo;
       var claraEco = economyData.profiles.clara;
 
@@ -1276,10 +1480,58 @@
       var varPct = Math.min(100, Math.round((totalSpentVar / maxBar) * 100));
       var horPct = Math.min(100, Math.round((totalHormiga / Math.max(1, totalSpentVar)) * 100));
 
-      var streakInfo = streaksData[currentUser] || { streak: 0, total: 0 };
+      var wStats = getRealWorkoutStatsForUser(currentUser);
       var opoProgLabel = getOpoProgressText();
       var opoNum = parseInt(opoProgLabel, 10) || 0;
       var opoPct = Math.min(100, Math.round((opoNum / 50) * 100));
+
+      var calHistory = getDailyCaloriesHistoryForUser(currentUser);
+      var calHistoryHtml = "";
+      if (calHistory.length === 0) {
+        calHistoryHtml = '<p style="font-size:0.78rem; color:var(--text-muted); margin-top:0.45rem;">Aún no hay días registrados en la calculadora de calorías de ' + escapeAttr(profileLabel) + '.</p>';
+      } else {
+        calHistoryHtml = calHistory.slice(0, 14).map(function(day) {
+          var balTxt = day.balanceVsTarget > 0
+            ? ("+" + day.balanceVsTarget + " kcal vs obj.")
+            : (day.balanceVsTarget < 0 ? (day.balanceVsTarget + " kcal margen") : "En objetivo");
+          var watchTxt = day.watchKcal > 0 ? (" · Reloj: " + day.watchKcal + " kcal") : "";
+          return '' +
+            '<div class="history-item-card" style="margin-top:0.45rem;">' +
+              '<div class="history-item-top">' +
+                '<span><b>' + escapeAttr(day.dateKey) + '</b> · Consumidas: <b>' + day.consumed + '</b> / ' + day.target + ' kcal' + escapeAttr(watchTxt) + '</span>' +
+                '<span style="display:flex; align-items:center; gap:0.4rem;">' +
+                  '<span style="font-size:0.76rem; color:#fbbf24;">' + escapeAttr(balTxt) + '</span>' +
+                  '<button type="button" class="inv-btn-mini" style="font-size:0.68rem; color:#f87171;" title="Borrar este día" onclick="deleteProgressNutritionDay(\'' + escapeAttr(day.dateKey) + '\')">✕</button>' +
+                '</span>' +
+              '</div>' +
+              '<div class="history-item-note">Macros: P ' + day.protein + 'g · HC ' + day.carbs + 'g · G ' + day.fat + 'g</div>' +
+            '</div>';
+        }).join("");
+      }
+
+      var weightHist = getWeightHistoryForProgress(currentUser);
+      var weightHtml = "";
+      if (weightHist.length === 0) {
+        weightHtml = '<p style="font-size:0.78rem; color:var(--text-muted); margin-top:0.45rem;">Aún no hay registros de peso guardados para ' + escapeAttr(profileLabel) + '.</p>';
+      } else {
+        weightHtml = weightHist.slice(0, 12).map(function(wItem, idx) {
+          var diffTxt = "";
+          if (idx < weightHist.length - 1) {
+            var diffVal = Math.round((wItem.weightKg - weightHist[idx + 1].weightKg) * 10) / 10;
+            diffTxt = " (" + (diffVal > 0 ? "+" + diffVal : diffVal) + " kg)";
+          }
+          return '' +
+            '<div class="history-item-card" style="margin-top:0.45rem;">' +
+              '<div class="history-item-top">' +
+                '<span><b>' + escapeAttr(wItem.weightKg) + ' kg</b>' + escapeAttr(diffTxt) + (wItem.note ? ' · ' + escapeAttr(wItem.note) : '') + '</span>' +
+                '<span style="display:flex; align-items:center; gap:0.4rem;">' +
+                  '<span style="font-size:0.75rem; color:var(--text-muted);">' + escapeAttr(wItem.date) + '</span>' +
+                  '<button type="button" class="inv-btn-mini" style="font-size:0.68rem; color:#f87171;" title="Borrar registro de peso" onclick="deleteProgressWeightEntry(\'' + escapeAttr(wItem.id) + '\')">✕</button>' +
+                '</span>' +
+              '</div>' +
+            '</div>';
+        }).join("");
+      }
 
       var html = '' +
         '<div class="card">' +
@@ -1326,15 +1578,34 @@
       html += '</div>' +
 
         '<div class="card">' +
-          '<h3>📚 y 🏋️‍♀️ Progreso Oposición & Entrenamientos</h3>' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>📚 y 🏋️‍♀️ Progreso Oposición & Entrenamientos</h3>' +
+            '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="resetProgressWorkoutAndStreak()">🔄 Reiniciar entrenos y racha</button>' +
+          '</div>' +
           '<div class="chart-row" style="margin-top:0.6rem;">' +
             '<div class="chart-label-line"><span>Temario Oposición (' + opoProgLabel + ')</span><span>' + opoPct + '%</span></div>' +
             '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + opoPct + '%;"></div></div>' +
           '</div>' +
           '<div class="chart-row">' +
-            '<div class="chart-label-line"><span>Entrenos Acumulados (' + getUserDisplayName(currentUser) + ')</span><span>' + streakInfo.total + ' sesiones · Racha ' + streakInfo.streak + '</span></div>' +
-            '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + Math.min(100, streakInfo.total * 4) + '%;"></div></div>' +
+            '<div class="chart-label-line"><span>Entrenos Acumulados (' + escapeAttr(profileLabel) + ')</span><span>' + wStats.sessions + ' sesiones · Racha ' + wStats.streak + '</span></div>' +
+            '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + Math.min(100, wStats.sessions * 4) + '%;"></div></div>' +
           '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>🔥 Historial Diario de Calorías y Reloj · ' + escapeAttr(profileLabel) + '</h3>' +
+            (calHistory.length > 0 ? '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="clearProgressNutritionHistory()">🧹 Limpiar historial</button>' : '') +
+          '</div>' +
+          calHistoryHtml +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>⚖️ Evolución de Peso · ' + escapeAttr(profileLabel) + '</h3>' +
+            (weightHist.length > 0 ? '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="clearProgressWeightHistory()">🗑️ Borrar peso</button>' : '') +
+          '</div>' +
+          weightHtml +
         '</div>';
 
       container.innerHTML = html;
