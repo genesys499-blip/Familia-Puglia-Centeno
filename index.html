@@ -277,7 +277,7 @@
       <div class="stats-grid">
         <div class="stat-box clickable-card" id="muro-stat-1" onclick="handleMuroStat1Click()">
           <div class="stat-title" id="stat-1-title">Oposición</div>
-          <div class="stat-value" id="stat-1-val">12 / 50 temas</div>
+          <div class="stat-value" id="stat-1-val">0 / 50 temas</div>
         </div>
         <div class="stat-box clickable-card" onclick="openSectionDirect('Limpieza casa')">
           <div class="stat-title" id="stat-2-title">House Battle 🏆</div>
@@ -298,18 +298,7 @@
         </div>
       </form>
 
-      <div id="feed-list">
-        <div class="card">
-          <div class="post-header">
-            <div class="avatar">Yo</div>
-            <div>
-              <div class="post-author">Yo</div>
-              <div class="post-time">Hoy a las 09:30</div>
-            </div>
-          </div>
-          <div class="post-content">Tema 4 completado y repasado. Tappers de la semana organizados.</div>
-        </div>
-      </div>
+      <div id="feed-list"></div>
     </section>
 
     <section id="tab-seccion" class="tab-content">
@@ -408,6 +397,7 @@
     var STORAGE_KEY_CURRENT_USER = "fpc_current_user_v1";
     var STORAGE_KEY_MASCOTA = "fpc_mascota_v1";
     var STORAGE_KEY_HOBBIES = "fpc_hobbies_v1";
+    var STORAGE_KEY_MURO_POSTS = "fpc_muro_posts_v1";
 
     var MONTHS_INFO = [
       { key: "01", short: "Ene", name: "Enero" },
@@ -447,6 +437,7 @@
     var currentSelectedZoneIdx = 0;
     var currentBattlePeriod = 'dia';
     var shiftStatusMessage = localStorage.getItem(STORAGE_KEY_SHIFT_MSG) || "Cuadrante anual activo.";
+    var muroPostsCache = [];
 
     function saveActiveView(viewState) {
       try {
@@ -853,18 +844,18 @@
 
     function getOpoProgressText() {
       try {
-        var raw = localStorage.getItem("fpc_opo_themes_v1");
+        var raw = localStorage.getItem("fpc_opo_themes_v2");
         if (raw) {
           var arr = JSON.parse(raw);
           if (Array.isArray(arr) && arr.length === 50) {
-            var activeCount = arr.filter(function(t) {
-              return t.status === "dominado" || t.status === "repaso" || t.status === "estudio";
+            var count = arr.filter(function(t) {
+              return t && (t.status === "dominado" || t.status === "repaso");
             }).length;
-            return activeCount + " / 50 temas";
+            return count + " / 50 temas";
           }
         }
       } catch (e) {}
-      return "12 / 50 temas";
+      return "0 / 50 temas";
     }
 
     function refreshUserSummaryCards() {
@@ -1247,8 +1238,11 @@
       } else if (name === 'Oposición' && typeof renderOposicionModule === 'function') {
         renderOposicionModule(container);
       } else if (name === 'Hobbies') {
-        if (typeof renderHobbiesModule === 'function') renderHobbiesModule(container);
-        else renderHobbiesFallback(container);
+        if (typeof window.renderHobbiesModule === 'function') {
+          window.renderHobbiesModule(container);
+        } else {
+          container.innerHTML = '<p style="color:#f87171;">No se ha cargado hobbies/hobbies.js. Revisa la ruta o haz Ctrl+F5.</p>';
+        }
       } else if (name === 'Mascota') {
         if (typeof renderMascotaModule === 'function') renderMascotaModule(container);
         else renderMascotaFallback(container);
@@ -1284,7 +1278,7 @@
 
       var streakInfo = streaksData[currentUser] || { streak: 0, total: 0 };
       var opoProgLabel = getOpoProgressText();
-      var opoNum = parseInt(opoProgLabel, 10) || 12;
+      var opoNum = parseInt(opoProgLabel, 10) || 0;
       var opoPct = Math.min(100, Math.round((opoNum / 50) * 100));
 
       var html = '' +
@@ -1450,6 +1444,182 @@
       if (tabId === 'progresos') renderProgressCharts();
     }
 
+    // ==========================================
+    // MURO PERSISTENTE EN SUPABASE
+    // ==========================================
+
+    function loadMuroPostsLocal() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_MURO_POSTS);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function saveMuroPostsLocal(posts) {
+      muroPostsCache = posts;
+      try {
+        localStorage.setItem(STORAGE_KEY_MURO_POSTS, JSON.stringify(posts));
+      } catch (e) {}
+    }
+
+    function formatPostTimeLabel(isoStr) {
+      if (!isoStr) return "Ahora mismo";
+      try {
+        var d = new Date(isoStr);
+        if (isNaN(d.getTime())) return String(isoStr);
+        return d.toLocaleString("es-ES", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
+      } catch (e) {
+        return "Ahora mismo";
+      }
+    }
+
+    function renderMuroFeed() {
+      var feed = document.getElementById("feed-list");
+      if (!feed) return;
+
+      if (!muroPostsCache || muroPostsCache.length === 0) {
+        feed.innerHTML =
+          '<div class="card">' +
+            '<div class="post-header">' +
+              '<div class="avatar">A</div>' +
+              '<div>' +
+                '<div class="post-author">Alejandra</div>' +
+                '<div class="post-time">Muro listo</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="post-content">Escribe una nota o aviso arriba para que quede guardado en la nube.</div>' +
+          '</div>';
+        return;
+      }
+
+      var html = "";
+      for (var i = 0; i < muroPostsCache.length; i++) {
+        var p = muroPostsCache[i];
+        var author = p.author || "Alejandra";
+        var initial = author.charAt(0).toUpperCase() || "A";
+        var timeLabel = formatPostTimeLabel(p.createdAt);
+        var imgHTML = p.image
+          ? '<img src="' + p.image + '" style="width:100%; max-height:250px; object-fit:cover; border-radius:var(--card-radius); margin-bottom:0.75rem;" alt="Foto del muro">'
+          : "";
+
+        html +=
+          '<div class="card">' +
+            '<div class="post-header" style="justify-content:space-between;">' +
+              '<div style="display:flex; align-items:center; gap:0.75rem;">' +
+                '<div class="avatar">' + escapeAttr(initial) + '</div>' +
+                '<div>' +
+                  '<div class="post-author">' + escapeAttr(author) + '</div>' +
+                  '<div class="post-time">' + escapeAttr(timeLabel) + '</div>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" class="inv-btn-mini" title="Borrar nota" onclick="deleteMuroPost(\'' + escapeAttr(p.id) + '\')">🗑️</button>' +
+            '</div>' +
+            (p.text ? '<div class="post-content">' + escapeAttr(p.text) + '</div>' : '') +
+            imgHTML +
+          '</div>';
+      }
+
+      feed.innerHTML = html;
+    }
+
+    function syncMuroPostsToCloud() {
+      saveMuroPostsLocal(muroPostsCache);
+      if (!supabaseClient) return;
+
+      var nowIso = new Date().toISOString();
+
+      supabaseClient
+        .from("app_records")
+        .select("id")
+        .eq("household_id", HOUSEHOLD_ID)
+        .eq("record_type", "muro_posts")
+        .maybeSingle()
+        .then(function(existingRes) {
+          if (existingRes.error) {
+            console.warn("Error consultando muro en Supabase:", existingRes.error.message);
+            return;
+          }
+
+          if (existingRes.data && existingRes.data.id) {
+            return supabaseClient
+              .from("app_records")
+              .update({
+                data: muroPostsCache,
+                scope: "shared",
+                updated_at: nowIso
+              })
+              .eq("id", existingRes.data.id)
+              .then(function(updRes) {
+                if (updRes.error) {
+                  console.warn("No se pudo actualizar el muro en Supabase:", updRes.error.message);
+                }
+              });
+          }
+
+          return supabaseClient
+            .from("app_records")
+            .insert({
+              household_id: HOUSEHOLD_ID,
+              record_type: "muro_posts",
+              scope: "shared",
+              data: muroPostsCache,
+              updated_at: nowIso
+            })
+            .then(function(insRes) {
+              if (insRes.error) {
+                console.warn("No se pudo guardar el muro en Supabase:", insRes.error.message);
+              }
+            });
+        })
+        .catch(function(err) {
+          console.warn("Error de red al guardar el muro:", err);
+        });
+    }
+
+    function loadMuroPostsFromCloud() {
+      muroPostsCache = loadMuroPostsLocal();
+      renderMuroFeed();
+
+      if (!supabaseClient) return;
+
+      supabaseClient
+        .from("app_records")
+        .select("data")
+        .eq("household_id", HOUSEHOLD_ID)
+        .eq("record_type", "muro_posts")
+        .maybeSingle()
+        .then(function(res) {
+          if (res.error) {
+            console.warn("Error cargando muro de Supabase:", res.error.message);
+            return;
+          }
+          if (res.data && Array.isArray(res.data.data)) {
+            saveMuroPostsLocal(res.data.data);
+            renderMuroFeed();
+          }
+        })
+        .catch(function(err) {
+          console.warn("Error de red al cargar el muro:", err);
+        });
+    }
+
+    function deleteMuroPost(postId) {
+      muroPostsCache = muroPostsCache.filter(function(item) {
+        return String(item.id) !== String(postId);
+      });
+      renderMuroFeed();
+      syncMuroPostsToCloud();
+    }
+
     function previewPhoto(event) {
       var file = event.target.files[0];
       if (file) {
@@ -1470,27 +1640,17 @@
       var val = input.value.trim();
       if (!val && !currentPhotoBase64) return;
 
-      var authorLabel = getUserDisplayName(currentUser);
-      var feed = document.getElementById('feed-list');
-      var card = document.createElement('div');
-      card.className = 'card';
+      var newPost = {
+        id: "post_" + Date.now() + "_" + Math.random().toString(36).slice(2, 7),
+        author: getUserDisplayName(currentUser),
+        text: val,
+        image: currentPhotoBase64 || null,
+        createdAt: new Date().toISOString()
+      };
 
-      var imgHTML = currentPhotoBase64
-        ? '<img src="' + currentPhotoBase64 + '" style="width:100%; max-height:250px; object-fit:cover; border-radius:var(--card-radius); margin-bottom:0.75rem;">'
-        : '';
-
-      card.innerHTML =
-        '<div class="post-header">' +
-          '<div class="avatar">' + escapeAttr(authorLabel) + '</div>' +
-          '<div>' +
-            '<div class="post-author">' + escapeAttr(authorLabel) + '</div>' +
-            '<div class="post-time">Ahora mismo</div>' +
-          '</div>' +
-        '</div>' +
-        '<div class="post-content">' + escapeAttr(val) + '</div>' +
-        imgHTML;
-
-      feed.prepend(card);
+      muroPostsCache.unshift(newPost);
+      renderMuroFeed();
+      syncMuroPostsToCloud();
 
       input.value = '';
       currentPhotoBase64 = null;
@@ -1523,6 +1683,7 @@
     applyUserLabels();
     renderMenu();
     refreshUserSummaryCards();
+    loadMuroPostsFromCloud();
     restoreSavedView();
   </script>
 </body>
