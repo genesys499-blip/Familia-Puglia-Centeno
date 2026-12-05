@@ -1,9 +1,11 @@
 /* =========================================================
    MÓDULO HOBBIES & APRENDIZAJE (ALEJANDRA)
-   - 3 prácticas de mérito = 1 pin con nombre propio y coherente
-   - Carril horizontal limpio con tarjetas legibles (sin lista vertical)
-   - 300 acciones rápidas progresivas sin repetirse tal cual
-   - Programación: 4 acciones por página + editor amplio para ver el ejercicio completo
+- 3 prácticas de mérito = 1 pin automático con nombre propio y coherente
+- Botón rápido para quitar mérito (-1) si marcas sin querer
+- Apartado claro de pines ganados y pines por completar / marcar
+- Carril horizontal limpio con tarjetas legibles
+- 300 acciones rápidas progresivas sin repetirse tal cual
+- Programación: 4 acciones por página + editor amplio para ver el ejercicio completo
    ========================================================= */
 
 var STORAGE_KEY_HOBBIES_V8 = "fpc_hobbies_v8_data";
@@ -116,6 +118,16 @@ function ensureHobbyStyleTag() {
     "  justify-content: space-between;",
     "  gap: 0.45rem;",
     "}",
+    ".hobby-pin-list-row {",
+    "  background-color: rgba(15, 23, 42, 0.42);",
+    "  border: 1px solid var(--border, rgba(148, 163, 184, 0.22));",
+    "  border-radius: 10px;",
+    "  padding: 0.55rem 0.7rem;",
+    "  display: flex;",
+    "  justify-content: space-between;",
+    "  align-items: center;",
+    "  gap: 0.5rem;",
+    "}",
     ".hobby-code-editor-large {",
     "  width: 100%;",
     "  min-height: 210px;",
@@ -144,7 +156,7 @@ var HOBBIES_CONFIG = {
     block: "aprender",
     icon: "🇮🇹",
     title: "Italiano (desde cero)",
-    tagline: "3 prácticas por reto = 1 pin con nombre propio · Carril horizontal · Frases con G y práctica real.",
+    tagline: "3 prácticas por reto = pin automático con nombre propio · Quita mérito si marcas sin querer.",
     streakLabel: "Racha Duolingo / Idioma",
     badgeName: "Idioma",
     phrases: [
@@ -175,7 +187,7 @@ var HOBBIES_CONFIG = {
     block: "aprender",
     icon: "💻",
     title: "Programación",
-    tagline: "3 prácticas por reto = 1 pin con nombre propio · Carril horizontal · Taller editable y consulta con G.",
+    tagline: "3 prácticas por reto = pin automático con nombre propio · 4 acciones por página · Taller editable.",
     streakLabel: "Racha de Código",
     badgeName: "Código",
     challenges: [
@@ -200,7 +212,7 @@ var HOBBIES_CONFIG = {
     block: "crear",
     icon: "🛠️",
     title: "Bricolaje & Mecánica",
-    tagline: "3 prácticas por reto = 1 pin con nombre propio · Carril horizontal · Desmontaje seguro y proyectos.",
+    tagline: "3 prácticas por reto = pin automático con nombre propio · Desmontaje seguro y proyectos.",
     streakLabel: "Racha de Taller",
     badgeName: "Taller",
     ideas: [
@@ -223,7 +235,7 @@ var HOBBIES_CONFIG = {
     block: "crear",
     icon: "📷",
     title: "Fotografía & Cuenta IG",
-    tagline: "3 prácticas por reto = 1 pin con nombre propio · Carril horizontal · Luz/exposición y crecimiento orgánico.",
+    tagline: "3 prácticas por reto = pin automático con nombre propio · Luz/exposición y crecimiento orgánico.",
     streakLabel: "Racha Foto & IG",
     badgeName: "Foto & IG",
     tips: [
@@ -327,6 +339,7 @@ function createDefaultHobbiesState() {
   return {
     activeHobbyId: null,
     activeSubTab: "practica",
+    pinFilterMode: "todos",
     checked: {},
     merit: {},
     pins: {},
@@ -391,6 +404,7 @@ function ensureHobbiesStateShape() {
   hobbiesState.codeDrafts = Object.assign({}, base.codeDrafts, (hobbiesState.codeDrafts && typeof hobbiesState.codeDrafts === "object") ? hobbiesState.codeDrafts : {});
   hobbiesState.notes = Object.assign({}, base.notes, (hobbiesState.notes && typeof hobbiesState.notes === "object") ? hobbiesState.notes : {});
   hobbiesState.saveFeedback = Object.assign({}, base.saveFeedback, (hobbiesState.saveFeedback && typeof hobbiesState.saveFeedback === "object") ? hobbiesState.saveFeedback : {});
+  if (typeof hobbiesState.pinFilterMode !== "string") hobbiesState.pinFilterMode = "todos";
   if (typeof hobbiesState.codeFeedback !== "string") hobbiesState.codeFeedback = "";
   if (typeof hobbiesState.copyFeedback !== "string") hobbiesState.copyFeedback = "";
   if (typeof hobbiesState.meritFeedback !== "string") hobbiesState.meritFeedback = "";
@@ -415,6 +429,7 @@ function loadHobbiesState() {
         base.codeDrafts = Object.assign({}, base.codeDrafts, (parsed.codeDrafts && typeof parsed.codeDrafts === "object") ? parsed.codeDrafts : {});
         base.notes = Object.assign({}, base.notes, (parsed.notes && typeof parsed.notes === "object") ? parsed.notes : {});
         base.saveFeedback = Object.assign({}, base.saveFeedback, (parsed.saveFeedback && typeof parsed.saveFeedback === "object") ? parsed.saveFeedback : {});
+        base.pinFilterMode = typeof parsed.pinFilterMode === "string" ? parsed.pinFilterMode : "todos";
         base.codeFeedback = "";
         base.copyFeedback = "";
         base.meritFeedback = "";
@@ -471,6 +486,13 @@ function setHobbySubTab(subTab) {
   renderHobbiesModule(document.getElementById('seccion-dinamica'));
 }
 
+function setPinFilterMode(mode) {
+  ensureHobbiesStateShape();
+  hobbiesState.pinFilterMode = mode || "todos";
+  saveHobbiesState();
+  renderHobbiesModule(document.getElementById('seccion-dinamica'));
+}
+
 function setHobbyActionPage(hobbyId, pageNum) {
   ensureHobbiesStateShape();
   var maxPages = Math.ceil(300 / getActionsPerPage(hobbyId));
@@ -489,16 +511,34 @@ function toggleHobbyCheckItem(hobbyId, num) {
     hobbiesState.checked[actKey] = true;
     var nextMerit = curMerit + 1;
     hobbiesState.merit[entry.meritKey] = nextMerit;
+
     if (nextMerit >= PIN_MERIT_TARGET) {
-      hobbiesState.meritFeedback = "✨ " + entry.pinName + " listo para reclamar (" + nextMerit + "/" + PIN_MERIT_TARGET + " prácticas). Púlsalo en el carril.";
+      hobbiesState.pins[entry.pinKey] = true;
+      hobbiesState.meritFeedback = "🏆 ¡" + entry.pinName + " ganado automáticamente al llegar a " + PIN_MERIT_TARGET + "/" + PIN_MERIT_TARGET + " prácticas!";
     } else {
-      hobbiesState.meritFeedback = "⚡ Práctica #" + num + " sumada (" + nextMerit + "/" + PIN_MERIT_TARGET + " prácticas para '" + entry.pinName + "').";
+      hobbiesState.meritFeedback = "⚡ Práctica #" + num + " sumada (" + nextMerit + "/" + PIN_MERIT_TARGET + " para '" + entry.pinName + "').";
     }
   } else {
     hobbiesState.checked[actKey] = false;
     hobbiesState.meritFeedback = "↩ Acción #" + num + " desmarcada (" + curMerit + "/" + PIN_MERIT_TARGET + " prácticas acumuladas).";
   }
 
+  saveHobbiesState();
+  renderHobbiesModule(document.getElementById('seccion-dinamica'));
+}
+
+function removeHobbyMerit(hobbyId, num) {
+  ensureHobbiesStateShape();
+  var entry = getHobbyEntryByNum(hobbyId, num);
+  var curMerit = getMeritCount(hobbyId, num);
+  var nextMerit = Math.max(0, curMerit - 1);
+  hobbiesState.merit[entry.meritKey] = nextMerit;
+
+  if (nextMerit < PIN_MERIT_TARGET && hobbiesState.pins[entry.pinKey]) {
+    hobbiesState.pins[entry.pinKey] = false;
+  }
+
+  hobbiesState.meritFeedback = "🧹 Mérito quitado en #" + num + " (" + nextMerit + "/" + PIN_MERIT_TARGET + ").";
   saveHobbiesState();
   renderHobbiesModule(document.getElementById('seccion-dinamica'));
 }
@@ -515,17 +555,13 @@ function toggleHobbyPin(hobbyId, pinNum) {
   ensureHobbiesStateShape();
   var entry = getHobbyEntryByNum(hobbyId, pinNum);
   var isEarned = !!hobbiesState.pins[entry.pinKey];
-  var merit = getMeritCount(hobbyId, pinNum);
 
   if (isEarned) {
     hobbiesState.pins[entry.pinKey] = false;
-    hobbiesState.meritFeedback = "📌 " + entry.pinName + " retirado.";
-  } else if (merit >= PIN_MERIT_TARGET) {
-    hobbiesState.pins[entry.pinKey] = true;
-    hobbiesState.meritFeedback = "🏆 ¡" + entry.pinName + " ganado con mérito (" + merit + "/" + PIN_MERIT_TARGET + ")!";
+    hobbiesState.meritFeedback = "📌 " + entry.pinName + " desmarcado.";
   } else {
-    hobbiesState.pins[entry.pinKey] = false;
-    hobbiesState.meritFeedback = "🔒 '" + entry.pinName + "' requiere " + PIN_MERIT_TARGET + " prácticas (llevas " + merit + "/" + PIN_MERIT_TARGET + " en #" + pinNum + ").";
+    hobbiesState.pins[entry.pinKey] = true;
+    hobbiesState.meritFeedback = "🏆 " + entry.pinName + " marcado como ganado.";
   }
 
   saveHobbiesState();
@@ -686,7 +722,7 @@ function renderCompactPinRail(hobbyId) {
     var merit = Math.min(PIN_MERIT_TARGET, getMeritCount(hobbyId, n));
     var isReady = !active && merit >= PIN_MERIT_TARGET;
     var cls = "hobby-pin-card" + (active ? " active" : (isReady ? " ready" : ""));
-    var statusText = active ? "🏆 Ganado" : (isReady ? "✨ Reclamar pin" : "🔒 " + merit + "/" + PIN_MERIT_TARGET + " prácticas");
+    var statusText = active ? "🏆 Ganado" : (merit + "/" + PIN_MERIT_TARGET + " prácticas");
 
     cards += '' +
       '<button type="button" class="' + cls + '" title="' + escHobbyText(entry.pinName + " · " + statusText) + '" onclick="toggleHobbyPin(\'' + escHobbyText(hobbyId) + '\', ' + n + ')">' +
@@ -701,7 +737,7 @@ function renderCompactPinRail(hobbyId) {
   return '' +
     '<div class="fpc-card" style="margin-bottom:0.85rem;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.35rem;">' +
-        '<span style="font-size:0.82rem; font-weight:700; color:var(--accent);">🏅 Carril de pines con mérito (' + unlocked + ' / 300 · 3 prácticas = 1 pin)</span>' +
+        '<span style="font-size:0.82rem; font-weight:700; color:var(--accent);">🏅 Carril de pines (' + unlocked + ' / 300 · 3 prácticas = pin automático)</span>' +
         '<div style="display:flex; align-items:center; gap:0.35rem;">' +
           '<button type="button" class="inv-btn-mini" ' + (page <= 1 ? 'disabled style="opacity:0.4;"' : '') + ' onclick="setHobbyPinPage(\'' + escHobbyText(hobbyId) + '\', ' + (page - 1) + ')">‹</button>' +
           '<span style="font-size:0.72rem; color:var(--text-muted);">#' + startN + '-' + endN + '</span>' +
@@ -712,6 +748,87 @@ function renderCompactPinRail(hobbyId) {
       (hobbiesState.meritFeedback
         ? '<div style="font-size:0.74rem; color:#fbbf24; margin-top:0.35rem;">' + escHobbyText(hobbiesState.meritFeedback) + '</div>'
         : '') +
+    '</div>';
+}
+
+function renderHobbyPinsManagementTab(hobbyId) {
+  var st = ensureHobbiesStateShape();
+  var pinsMap = st.pins || {};
+  var filterMode = st.pinFilterMode || "todos";
+  var page = parseInt(st.pinPage[hobbyId], 10) || 1;
+  var pageSize = 15;
+  var startN = (page - 1) * pageSize + 1;
+  var endN = Math.min(300, page * pageSize);
+
+  var earnedList = [];
+  var pendingList = [];
+  for (var n = 1; n <= 300; n++) {
+    var e = getHobbyEntryByNum(hobbyId, n);
+    if (pinsMap[e.pinKey]) {
+      earnedList.push(e);
+    } else {
+      pendingList.push(e);
+    }
+  }
+
+  var rowsHtml = "";
+  if (filterMode === "ganados") {
+    if (earnedList.length === 0) {
+      rowsHtml = '<p style="font-size:0.78rem; color:var(--text-muted);">Aún no tienes pines ganados aquí. Completa 3 prácticas en un reto o marca uno cuando quieras.</p>';
+    } else {
+      for (var i = 0; i < earnedList.length; i++) {
+        var ep = earnedList[i];
+        var mCount = Math.min(PIN_MERIT_TARGET, getMeritCount(hobbyId, ep.num));
+        rowsHtml += '' +
+          '<div class="hobby-pin-list-row">' +
+            '<div>' +
+              '<div style="font-size:0.8rem; font-weight:700; color:#fef08a;">🏆 ' + escHobbyText(ep.pinName) + '</div>' +
+              '<div style="font-size:0.7rem; color:var(--text-muted);">Mérito: ' + mCount + '/' + PIN_MERIT_TARGET + ' · ' + escHobbyText(ep.category) + '</div>' +
+            '</div>' +
+            '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="toggleHobbyPin(\'' + escHobbyText(hobbyId) + '\', ' + ep.num + ')">Desmarcar</button>' +
+          '</div>';
+      }
+    }
+  } else if (filterMode === "pendientes") {
+    var pendSlice = pendingList.slice(0, 20);
+    for (var j = 0; j < pendSlice.length; j++) {
+      var pp = pendSlice[j];
+      var pmCount = Math.min(PIN_MERIT_TARGET, getMeritCount(hobbyId, pp.num));
+      rowsHtml += '' +
+        '<div class="hobby-pin-list-row">' +
+          '<div>' +
+            '<div style="font-size:0.8rem; font-weight:700;">' + escHobbyText(pp.pinName) + '</div>' +
+            '<div style="font-size:0.7rem; color:var(--text-muted);">Progreso: ' + pmCount + '/' + PIN_MERIT_TARGET + ' prácticas</div>' +
+          '</div>' +
+          '<button type="button" class="btn-submit" style="font-size:0.72rem; padding:0.35rem 0.65rem;" onclick="toggleHobbyPin(\'' + escHobbyText(hobbyId) + '\', ' + pp.num + ')">Marcar ganado</button>' +
+        '</div>';
+    }
+  } else {
+    for (var k = startN; k <= endN; k++) {
+      var allEntry = getHobbyEntryByNum(hobbyId, k);
+      var isDone = !!pinsMap[allEntry.pinKey];
+      var curM = Math.min(PIN_MERIT_TARGET, getMeritCount(hobbyId, k));
+      rowsHtml += '' +
+        '<div class="hobby-pin-list-row">' +
+          '<div>' +
+            '<div style="font-size:0.8rem; font-weight:700; color:' + (isDone ? '#fef08a' : 'var(--text-main)') + ';">' + (isDone ? '🏆 ' : '📌 ') + escHobbyText(allEntry.pinName) + '</div>' +
+            '<div style="font-size:0.7rem; color:var(--text-muted);">' + (isDone ? 'Ganado' : ('Prácticas: ' + curM + '/' + PIN_MERIT_TARGET)) + '</div>' +
+          '</div>' +
+          '<button type="button" class="' + (isDone ? 'btn-secondary' : 'btn-submit') + '" style="font-size:0.72rem; padding:0.35rem 0.65rem;" onclick="toggleHobbyPin(\'' + escHobbyText(hobbyId) + '\', ' + k + ')">' + (isDone ? 'Desmarcar' : 'Marcar') + '</button>' +
+        '</div>';
+    }
+  }
+
+  return '' +
+    '<div class="fpc-card" style="margin-bottom:0.85rem;">' +
+      '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap; margin-bottom:0.6rem;">' +
+        '<div style="display:flex; gap:0.35rem; flex-wrap:wrap;">' +
+          '<button type="button" class="btn-secondary" style="font-size:0.72rem; ' + (filterMode === 'todos' ? 'background:var(--accent); color:white; border-color:var(--accent);' : '') + '" onclick="setPinFilterMode(\'todos\')">Todos (#' + startN + '-' + endN + ')</button>' +
+          '<button type="button" class="btn-secondary" style="font-size:0.72rem; ' + (filterMode === 'ganados' ? 'background:var(--accent); color:white; border-color:var(--accent);' : '') + '" onclick="setPinFilterMode(\'ganados\')">🏆 Ganados (' + earnedList.length + ')</button>' +
+          '<button type="button" class="btn-secondary" style="font-size:0.72rem; ' + (filterMode === 'pendientes' ? 'background:var(--accent); color:white; border-color:var(--accent);' : '') + '" onclick="setPinFilterMode(\'pendientes\')">📌 Por marcar (' + pendingList.length + ')</button>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex; flex-direction:column; gap:0.45rem;">' + rowsHtml + '</div>' +
     '</div>';
 }
 
@@ -752,9 +869,11 @@ function renderHobbyPracticeTab(hobbyId) {
           '<input type="checkbox" class="task-checkbox" style="margin-top:0.15rem;" ' + (done ? 'checked' : '') + ' onchange="toggleHobbyCheckItem(\'' + escHobbyText(hobbyId) + '\', ' + n + ')">' +
           '<span style="font-size:0.8rem; font-weight:600; line-height:1.3; ' + (done ? 'text-decoration:line-through; opacity:0.65;' : '') + '">' + escHobbyText(entry.actionLabel) + '</span>' +
         '</label>' +
-        '<div style="display:flex; justify-content:space-between; align-items:center; font-size:0.7rem; color:var(--text-muted); border-top:1px solid rgba(148,163,184,0.15); padding-top:0.35rem;">' +
-          '<span>Mérito: ' + merit + '/' + PIN_MERIT_TARGET + '</span>' +
-          '<span>' + (pinDone ? '🏆 Ganado' : (merit >= PIN_MERIT_TARGET ? '✨ Listo' : '🔒 ' + escHobbyText(entry.pinName))) + '</span>' +
+        '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.35rem; font-size:0.7rem; color:var(--text-muted); border-top:1px solid rgba(148,163,184,0.15); padding-top:0.35rem;">' +
+          '<span>' + (pinDone ? '🏆 Pin ganado (' + merit + '/' + PIN_MERIT_TARGET + ')' : ('Mérito: ' + merit + '/' + PIN_MERIT_TARGET)) + '</span>' +
+          (merit > 0
+            ? '<button type="button" class="inv-btn-mini" title="Quitar 1 práctica de mérito" onclick="removeHobbyMerit(\'' + escHobbyText(hobbyId) + '\', ' + n + ')">− Quitar</button>'
+            : '<span>0/' + PIN_MERIT_TARGET + '</span>') +
         '</div>' +
       '</div>';
   }
@@ -762,7 +881,7 @@ function renderHobbyPracticeTab(hobbyId) {
   var actionsCard = '' +
     '<div class="fpc-card" style="margin-bottom:0.85rem;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.55rem;">' +
-        '<h4 style="font-size:0.88rem; color:var(--accent); margin:0;">⚡ Acciones rápidas (' + PIN_MERIT_TARGET + ' prácticas = 1 pin)</h4>' +
+        '<h4 style="font-size:0.88rem; color:var(--accent); margin:0;">⚡ Acciones rápidas (' + PIN_MERIT_TARGET + ' prácticas = pin automático)</h4>' +
         '<div style="display:flex; align-items:center; gap:0.35rem;">' +
           '<button type="button" class="inv-btn-mini" ' + (actPage <= 1 ? 'disabled style="opacity:0.4;"' : '') + ' onclick="setHobbyActionPage(\'' + escHobbyText(hobbyId) + '\', ' + (actPage - 1) + ')">‹</button>' +
           '<span style="font-size:0.72rem; color:var(--text-muted);">#' + startN + '-' + endN + ' / 300</span>' +
@@ -882,7 +1001,7 @@ function renderHobbyDetailView(hobbyId) {
       ? '<div class="fpc-card" style="border-color:#10b981; background:rgba(16,185,129,0.12); padding:0.65rem 0.85rem; margin-bottom:0.85rem; font-size:0.78rem; color:#34d399;">' + escHobbyText(hobbiesState.copyFeedback) + '</div>'
       : '') +
 
-    (subTab === 'pines' ? renderCompactPinRail(hobbyId) : renderHobbyPracticeTab(hobbyId)) +
+    (subTab === 'pines' ? renderHobbyPinsManagementTab(hobbyId) : renderHobbyPracticeTab(hobbyId)) +
     renderHobbyNotesCard(hobbyId);
 }
 
@@ -922,7 +1041,7 @@ function renderHobbiesModule(container) {
   host.innerHTML = '' +
     '<div class="battle-header-card" style="margin-bottom:0.85rem;">' +
       '<h3 style="font-size:1.08rem; margin:0 0 0.25rem 0;">🎨 Hobbies y Aprendizaje</h3>' +
-      '<p style="font-size:0.76rem; color:var(--text-muted); margin:0;">Sin bloqueos por oposición · 3 prácticas = 1 pin con nombre propio · Carril horizontal y tarjetas limpias.</p>' +
+      '<p style="font-size:0.76rem; color:var(--text-muted); margin:0;">Sin bloqueos por oposición · 3 prácticas = pin automático · Carril horizontal y tarjetas limpias.</p>' +
     '</div>' +
 
     '<div class="fpc-card" style="margin-bottom:0.85rem;">' +
@@ -946,8 +1065,10 @@ window.renderHobbiesModule = renderHobbiesModule;
 window.openHobbyDetail = openHobbyDetail;
 window.backToHobbiesHub = backToHobbiesHub;
 window.setHobbySubTab = setHobbySubTab;
+window.setPinFilterMode = setPinFilterMode;
 window.setHobbyActionPage = setHobbyActionPage;
 window.toggleHobbyCheckItem = toggleHobbyCheckItem;
+window.removeHobbyMerit = removeHobbyMerit;
 window.adjustHobbyStreak = adjustHobbyStreak;
 window.toggleHobbyPin = toggleHobbyPin;
 window.setHobbyPinPage = setHobbyPinPage;
