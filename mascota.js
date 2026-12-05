@@ -1,21 +1,10 @@
 /* =========================================================
    MODULO MASCOTA (ALEJANDRA Y CLARA)
-   - Portada con tarjetas "Explorar ->" e iconos identificativos
-   - Sr. Frodo (hamster): chequeos diarios (auto-reinicio diario) y
-     mensuales (auto-reinicio mensual, sin chequeo vet), limpieza terrario
-     editable con calendario y observaciones, agenda/pautas editable,
-     e historial ancho
-   - Plantas (planta): estacion fija sin sobrescribirse al recargar,
-     consulta abierta con campos de datos para registrar y guardar,
-     y mis plantas con botones de riego y abono
-   - Recuerdo (alas): fichas con foto editable para Daya y Hamti,
-     y recuerdos contados por familia con nombre y momento especial
-   - Las Titas (corazon): ficha de Bella (pastor malinois) con foto y
-     datos de emergencia editables + "Mascotas" con corazon para
-     agregar mas fichas con foto y opcion de borrar
+   Persistencia fiable en localStorage + sync opcional en nube
    ========================================================= */
 
 var STORAGE_KEY_MASCOTA_FINAL = "fpc_mascota_final_v4";
+var MASCOTA_RECORD_TYPE = "mascota_state";
 
 var MASCOTA_ICONS = {
   frodo: "\uD83D\uDC39",
@@ -143,7 +132,7 @@ function ensureMascotaStyles() {
     "}",
     ".msc-wide-textarea {",
     "  width: 100%;",
-    "  min-height: 92px;",
+    "  min-height: 82px;",
     "  background: rgba(0, 0, 0, 0.28);",
     "  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));",
     "  color: var(--text-main, #f8fafc);",
@@ -152,6 +141,29 @@ function ensureMascotaStyles() {
     "  font-size: 0.88rem;",
     "  line-height: 1.45;",
     "  resize: vertical;",
+    "}",
+    ".msc-note-card {",
+    "  background: rgba(30, 41, 59, 0.72);",
+    "  border: 1px solid var(--border, rgba(148, 163, 184, 0.25));",
+    "  border-radius: 10px;",
+    "  padding: 0.65rem 0.75rem;",
+    "  margin-bottom: 0.5rem;",
+    "}",
+    ".msc-note-top {",
+    "  display: flex;",
+    "  justify-content: space-between;",
+    "  align-items: center;",
+    "  gap: 0.5rem;",
+    "  flex-wrap: wrap;",
+    "  margin-bottom: 0.3rem;",
+    "  font-size: 0.76rem;",
+    "  color: var(--text-muted, #94a3b8);",
+    "}",
+    ".msc-note-body {",
+    "  font-size: 0.86rem;",
+    "  color: var(--text-main, #f8fafc);",
+    "  white-space: pre-line;",
+    "  line-height: 1.4;",
     "}",
     ".msc-photo-box {",
     "  width: 100%;",
@@ -296,6 +308,7 @@ function createDefaultMascotaFinal() {
   return {
     activeSection: null,
     statusMsg: "",
+    updatedAt: "",
     frodo: {
       dailyDateKey: getTodayIsoDate(),
       monthlyKey: getCurrentYearMonthKey(),
@@ -307,7 +320,8 @@ function createDefaultMascotaFinal() {
       agendaDate: getTodayIsoDate(),
       agendaText: "",
       agendaItems: [],
-      vetHistoryText: ""
+      vetHistoryText: "",
+      historyEntries: []
     },
     plants: {
       selectedSeason: getSeasonKeyMadrid(),
@@ -372,8 +386,21 @@ function normalizeMascotaState(rawObj) {
     ? rawObj.activeSection
     : null;
   def.statusMsg = typeof rawObj.statusMsg === "string" ? rawObj.statusMsg : "";
+  def.updatedAt = typeof rawObj.updatedAt === "string" ? rawObj.updatedAt : "";
 
   var rf = (rawObj.frodo && typeof rawObj.frodo === "object") ? rawObj.frodo : {};
+  var rawEntries = Array.isArray(rf.historyEntries) ? rf.historyEntries.slice() : [];
+  var legacyText = typeof rf.vetHistoryText === "string" ? rf.vetHistoryText.trim() : "";
+
+  if (rawEntries.length === 0 && legacyText) {
+    rawEntries.push({
+      id: "hist_legacy_" + Date.now(),
+      date: getTodayIsoDate(),
+      tag: "Medicacion / Nota",
+      text: legacyText
+    });
+  }
+
   def.frodo = {
     dailyDateKey: typeof rf.dailyDateKey === "string" && rf.dailyDateKey ? rf.dailyDateKey : getTodayIsoDate(),
     monthlyKey: typeof rf.monthlyKey === "string" && rf.monthlyKey ? rf.monthlyKey : getCurrentYearMonthKey(),
@@ -385,14 +412,15 @@ function normalizeMascotaState(rawObj) {
     agendaDate: typeof rf.agendaDate === "string" && rf.agendaDate ? rf.agendaDate : getTodayIsoDate(),
     agendaText: typeof rf.agendaText === "string" ? rf.agendaText : "",
     agendaItems: Array.isArray(rf.agendaItems) ? rf.agendaItems : [],
-    vetHistoryText: typeof rf.vetHistoryText === "string" ? rf.vetHistoryText : ""
+    vetHistoryText: "",
+    historyEntries: rawEntries
   };
   syncFrodoPeriodicResets(def.frodo);
 
   var rp = (rawObj.plants && typeof rawObj.plants === "object") ? rawObj.plants : {};
   var validSeason = (rp.selectedSeason === "invierno" || rp.selectedSeason === "primavera" || rp.selectedSeason === "verano" || rp.selectedSeason === "otono")
     ? rp.selectedSeason
-    : (rp.seasonMode && rp.seasonMode !== "auto" && SEASONS_MADRID[rp.seasonMode] ? rp.seasonMode : def.plants.selectedSeason);
+    : def.plants.selectedSeason;
 
   def.plants = {
     selectedSeason: validSeason,
@@ -402,9 +430,9 @@ function normalizeMascotaState(rawObj) {
     lookupLight: typeof rp.lookupLight === "string" ? rp.lookupLight : "",
     lookupWater: typeof rp.lookupWater === "string" ? rp.lookupWater : "",
     lookupSoil: typeof rp.lookupSoil === "string" ? rp.lookupSoil : "",
-    lookupNotes: typeof rp.lookupNotes === "string" ? rp.lookupNotes : (typeof rp.lookupDetailsText === "string" ? rp.lookupDetailsText : ""),
+    lookupNotes: typeof rp.lookupNotes === "string" ? rp.lookupNotes : "",
     lookupRecords: Array.isArray(rp.lookupRecords) ? rp.lookupRecords : [],
-    plantsList: (Array.isArray(rp.plantsList) && rp.plantsList.length > 0) ? rp.plantsList : def.plants.plantsList
+    plantsList: Array.isArray(rp.plantsList) ? rp.plantsList : def.plants.plantsList
   };
 
   var rr = (rawObj.recuerdo && typeof rawObj.recuerdo === "object") ? rawObj.recuerdo : {};
@@ -433,27 +461,61 @@ function normalizeMascotaState(rawObj) {
   return def;
 }
 
-function loadMascotaFinal() {
+function loadMascotaLocal() {
   try {
-    var raw = localStorage.getItem(STORAGE_KEY_MASCOTA_FINAL);
+    var raw = window.localStorage.getItem(STORAGE_KEY_MASCOTA_FINAL);
     if (raw) {
-      var st = normalizeMascotaState(JSON.parse(raw));
-      try {
-        localStorage.setItem(STORAGE_KEY_MASCOTA_FINAL, JSON.stringify(st));
-      } catch (e2) {}
-      return st;
+      return normalizeMascotaState(JSON.parse(raw));
     }
   } catch (e) {}
   return createDefaultMascotaFinal();
 }
 
-var mascotaState = loadMascotaFinal();
-
-function saveMascotaFinal() {
-  mascotaState = normalizeMascotaState(mascotaState);
+function saveMascotaLocal(stObj) {
   try {
-    localStorage.setItem(STORAGE_KEY_MASCOTA_FINAL, JSON.stringify(mascotaState));
+    window.localStorage.setItem(STORAGE_KEY_MASCOTA_FINAL, JSON.stringify(stObj));
   } catch (e) {}
+}
+
+var mascotaState = loadMascotaLocal();
+
+function trySyncMascotaCloudQuiet(stObj) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  var client = (typeof supabaseClient !== "undefined" && supabaseClient) ? supabaseClient : null;
+  if (!client) return;
+  var hhId = (typeof HOUSEHOLD_ID !== "undefined" && HOUSEHOLD_ID) ? HOUSEHOLD_ID : null;
+  if (!hhId) return;
+
+  try {
+    client
+      .from("app_records")
+      .select("id")
+      .eq("household_id", hhId)
+      .eq("record_type", MASCOTA_RECORD_TYPE)
+      .maybeSingle()
+      .then(function(res) {
+        if (!res || res.error) return;
+        if (res.data && res.data.id) {
+          client
+            .from("app_records")
+            .update({ data: stObj, scope: "shared", updated_at: stObj.updatedAt || new Date().toISOString() })
+            .eq("id", res.data.id)
+            .then(function() {});
+        } else {
+          client
+            .from("app_records")
+            .insert({ household_id: hhId, record_type: MASCOTA_RECORD_TYPE, scope: "shared", data: stObj, updated_at: stObj.updatedAt || new Date().toISOString() })
+            .then(function() {});
+        }
+      });
+  } catch (e) {}
+}
+
+function persistMascota() {
+  mascotaState = normalizeMascotaState(mascotaState);
+  mascotaState.updatedAt = new Date().toISOString();
+  saveMascotaLocal(mascotaState);
+  trySyncMascotaCloudQuiet(mascotaState);
 }
 
 function redrawMascota() {
@@ -466,7 +528,7 @@ function openMascotaArea(area) {
   mascotaState = normalizeMascotaState(mascotaState);
   mascotaState.activeSection = (area === "frodo" || area === "plantas" || area === "recuerdo" || area === "titas") ? area : null;
   mascotaState.statusMsg = "";
-  saveMascotaFinal();
+  persistMascota();
   redrawMascota();
 }
 
@@ -474,7 +536,7 @@ function backMascotaHub() {
   mascotaState = normalizeMascotaState(mascotaState);
   mascotaState.activeSection = null;
   mascotaState.statusMsg = "";
-  saveMascotaFinal();
+  persistMascota();
   redrawMascota();
 }
 
@@ -485,9 +547,9 @@ function toggleFrodoItem(group, itemId) {
   if (!map) return;
   map[itemId] = !map[itemId];
   mascotaState.statusMsg = group === "dailyChecks"
-    ? "Chequeo diario de Sr. Frodo actualizado (se reinicia manana)."
-    : "Chequeo mensual de Sr. Frodo actualizado.";
-  saveMascotaFinal();
+    ? "Chequeo diario de Sr. Frodo guardado."
+    : "Chequeo mensual de Sr. Frodo guardado.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -506,8 +568,8 @@ function saveFrodoCleanRecord() {
     note: nVal || "Limpieza de terrario registrada."
   });
   if (notesEl) notesEl.value = "";
-  mascotaState.statusMsg = "Limpieza del terrario registrada para el " + formatDateDisplay(dVal) + ".";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Limpieza guardada para el " + formatDateDisplay(dVal) + ".";
+  persistMascota();
   redrawMascota();
 }
 
@@ -528,8 +590,8 @@ function addFrodoAgendaEntry() {
     done: false
   });
   if (textEl) textEl.value = "";
-  mascotaState.statusMsg = "Pauta o fecha anadida a la agenda de Sr. Frodo.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Pauta guardada en la agenda de Sr. Frodo.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -542,7 +604,7 @@ function toggleFrodoAgendaItem(id) {
       break;
     }
   }
-  saveMascotaFinal();
+  persistMascota();
   redrawMascota();
 }
 
@@ -558,20 +620,46 @@ function editFrodoAgendaItem(id) {
       if (nuevaTexto.trim() !== "") list[i].text = nuevaTexto.trim();
       if (nuevaFecha.trim() !== "") list[i].date = nuevaFecha.trim();
       mascotaState.statusMsg = "Entrada de agenda actualizada.";
-      saveMascotaFinal();
+      persistMascota();
       redrawMascota();
       break;
     }
   }
 }
 
-function saveFrodoVetHistory() {
+function addFrodoHistoryEntry() {
   mascotaState = normalizeMascotaState(mascotaState);
+  var dateEl = document.getElementById("frodo-hist-date");
+  var tagEl = document.getElementById("frodo-hist-tag");
   var txtEl = document.getElementById("frodo-vet-history");
-  if (!txtEl) return;
-  mascotaState.frodo.vetHistoryText = txtEl.value;
-  mascotaState.statusMsg = "Historial y anotaciones guardados.";
-  saveMascotaFinal();
+
+  var dVal = (dateEl && dateEl.value) ? dateEl.value : getTodayIsoDate();
+  var tagVal = (tagEl && tagEl.value) ? tagEl.value : "Medicacion";
+  var tVal = (txtEl && txtEl.value) ? txtEl.value.trim() : "";
+  if (!tVal) return;
+
+  mascotaState.frodo.historyEntries.unshift({
+    id: "hist_" + Date.now(),
+    date: dVal,
+    tag: tagVal,
+    text: tVal
+  });
+  if (txtEl) txtEl.value = "";
+  mascotaState.statusMsg = "Nueva anotacion anadida al historial.";
+  persistMascota();
+  redrawMascota();
+}
+
+function deleteFrodoHistoryEntry(entryId) {
+  mascotaState = normalizeMascotaState(mascotaState);
+  var list = mascotaState.frodo.historyEntries;
+  var next = [];
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].id !== entryId) next.push(list[i]);
+  }
+  mascotaState.frodo.historyEntries = next;
+  mascotaState.statusMsg = "Anotacion eliminada del historial.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -581,7 +669,7 @@ function setPlantSeason(val) {
   if (SEASONS_MADRID[val]) {
     mascotaState.plants.selectedSeason = val;
     mascotaState.statusMsg = "Estacion fijada en " + SEASONS_MADRID[val].name + ".";
-    saveMascotaFinal();
+    persistMascota();
     redrawMascota();
   }
 }
@@ -627,8 +715,8 @@ function savePlantLookup() {
     });
   }
 
-  mascotaState.statusMsg = "Datos de consulta de planta guardados.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Datos de consulta guardados.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -640,8 +728,8 @@ function deletePlantLookupRecord(recId) {
     if (list[i].id !== recId) next.push(list[i]);
   }
   mascotaState.plants.lookupRecords = next;
-  mascotaState.statusMsg = "Registro de consulta eliminado.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Registro eliminado.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -668,7 +756,25 @@ function addPlantToGarden() {
   if (waterEl) waterEl.value = "";
   if (feedEl) feedEl.value = "";
   mascotaState.statusMsg = "Planta anadida a Mis plantas.";
-  saveMascotaFinal();
+  persistMascota();
+  redrawMascota();
+}
+
+function deletePlantFromGarden(plantId) {
+  mascotaState = normalizeMascotaState(mascotaState);
+  var list = mascotaState.plants.plantsList;
+  var next = [];
+  var removedName = "planta";
+  for (var i = 0; i < list.length; i++) {
+    if (list[i].id === plantId) {
+      removedName = list[i].name || "planta";
+    } else {
+      next.push(list[i]);
+    }
+  }
+  mascotaState.plants.plantsList = next;
+  mascotaState.statusMsg = removedName + " eliminada de Mis plantas.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -684,7 +790,7 @@ function markPlantCare(plantId, action) {
       break;
     }
   }
-  saveMascotaFinal();
+  persistMascota();
   redrawMascota();
 }
 
@@ -698,8 +804,8 @@ function handleMemorialPhoto(targetPet, event) {
     mascotaState = normalizeMascotaState(mascotaState);
     if (targetPet === "daya") mascotaState.recuerdo.dayaPhoto = ev.target.result;
     if (targetPet === "hamti") mascotaState.recuerdo.hamtiPhoto = ev.target.result;
-    mascotaState.statusMsg = "Foto actualizada en la ficha de " + (targetPet === "daya" ? "Daya" : "Hamti") + ".";
-    saveMascotaFinal();
+    mascotaState.statusMsg = "Foto guardada en la ficha de " + (targetPet === "daya" ? "Daya" : "Hamti") + ".";
+    persistMascota();
     redrawMascota();
   };
   reader.readAsDataURL(file);
@@ -728,8 +834,8 @@ function addFamilyMemory() {
   if (tellerEl) tellerEl.value = "";
   if (momentEl) momentEl.value = "";
   if (textEl) textEl.value = "";
-  mascotaState.statusMsg = "Recuerdo guardado con el nombre de quien lo conto.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Recuerdo guardado.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -751,7 +857,7 @@ function saveBellaData() {
   b.breed = "Pastor malinois";
 
   mascotaState.statusMsg = "Datos de Bella guardados.";
-  saveMascotaFinal();
+  persistMascota();
   redrawMascota();
 }
 
@@ -764,7 +870,7 @@ function handleBellaPhoto(event) {
     mascotaState = normalizeMascotaState(mascotaState);
     mascotaState.titas.bella.photo = ev.target.result;
     mascotaState.statusMsg = "Foto de Bella guardada.";
-    saveMascotaFinal();
+    persistMascota();
     redrawMascota();
   };
   reader.readAsDataURL(file);
@@ -820,8 +926,8 @@ function addExtraTitasPet() {
   if (vetEl) vetEl.value = "";
   if (notesEl) notesEl.value = "";
 
-  mascotaState.statusMsg = "Ficha de " + pName + " anadida en Mascotas.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Ficha de " + pName + " guardada.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -829,17 +935,12 @@ function deleteExtraTitasPet(petId) {
   mascotaState = normalizeMascotaState(mascotaState);
   var list = mascotaState.titas.extraPets;
   var next = [];
-  var removedName = "";
   for (var i = 0; i < list.length; i++) {
-    if (list[i].id === petId) {
-      removedName = list[i].name || "mascota";
-    } else {
-      next.push(list[i]);
-    }
+    if (list[i].id !== petId) next.push(list[i]);
   }
   mascotaState.titas.extraPets = next;
-  mascotaState.statusMsg = "Ficha de " + removedName + " eliminada.";
-  saveMascotaFinal();
+  mascotaState.statusMsg = "Ficha eliminada.";
+  persistMascota();
   redrawMascota();
 }
 
@@ -944,6 +1045,22 @@ function renderFrodoAreaView() {
       "</div>";
   }
 
+  var historyEntriesHtml = "";
+  for (var h = 0; h < fr.historyEntries.length; h++) {
+    var he = fr.historyEntries[h];
+    historyEntriesHtml += '' +
+      '<div class="msc-note-card">' +
+        '<div class="msc-note-top">' +
+          '<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">' +
+            '<span class="ex-tag">' + escMascota(he.tag || "Anotacion") + "</span>" +
+            "<span>" + escMascota(formatDateDisplay(he.date)) + "</span>" +
+          "</div>" +
+          '<button type="button" class="inv-btn-mini" onclick="deleteFrodoHistoryEntry(\'' + escMascota(he.id) + '\')">Borrar</button>' +
+        "</div>" +
+        '<div class="msc-note-body">' + escMascota(he.text) + "</div>" +
+      "</div>";
+  }
+
   return '' +
     '<button type="button" class="btn-back" onclick="backMascotaHub()">&lt;- Volver a Mascota</button>' +
     '<div class="msc-hero">' +
@@ -988,8 +1105,23 @@ function renderFrodoAreaView() {
 
     '<div class="msc-section">' +
       '<div class="msc-section-title">Historial y anotaciones</div>' +
-      '<textarea id="frodo-vet-history" class="msc-wide-textarea" placeholder="Escribe aqui el historial, consultas, indicaciones de la veterinaria o notas generales...">' + escMascota(fr.vetHistoryText) + "</textarea>" +
-      '<button type="button" class="btn-submit" style="font-size:0.78rem; padding:0.45rem 0.9rem; margin-top:0.55rem;" onclick="saveFrodoVetHistory()">Guardar historial</button>' +
+      (historyEntriesHtml ? '<div style="margin-bottom:0.7rem;">' + historyEntriesHtml + "</div>" : "") +
+      '<div class="msc-two-col">' +
+        '<div class="profile-form-group">' +
+          '<label>Fecha</label>' +
+          '<input type="date" id="frodo-hist-date" class="profile-input" value="' + escMascota(getTodayIsoDate()) + '">' +
+        '</div>' +
+        '<div class="profile-form-group">' +
+          '<label>Tipo de registro</label>' +
+          '<select id="frodo-hist-tag" class="profile-input">' +
+            '<option value="Medicacion">Medicacion</option>' +
+            '<option value="Veterinario">Veterinario</option>' +
+            '<option value="Anotacion">Anotacion</option>' +
+          '</select>' +
+        '</div>' +
+      '</div>' +
+      '<textarea id="frodo-vet-history" class="msc-wide-textarea" placeholder="Escribe aqui una nueva toma de medicamento, revision veterinaria o anotacion..."></textarea>' +
+      '<button type="button" class="btn-submit" style="font-size:0.78rem; padding:0.45rem 0.9rem; margin-top:0.55rem;" onclick="addFrodoHistoryEntry()">Anadir al historial</button>' +
     '</div>';
 }
 
@@ -1005,7 +1137,10 @@ function renderPlantsAreaView() {
       '<div class="msc-card">' +
         '<div class="msc-card-head">' +
           '<span class="msc-card-name"><span>' + MASCOTA_ICONS.planta + '</span><span>' + escMascota(item.name) + "</span></span>" +
-          '<span class="ex-tag">' + escMascota(item.zone) + "</span>" +
+          '<div style="display:flex; align-items:center; gap:0.35rem; flex-wrap:wrap;">' +
+            '<span class="ex-tag">' + escMascota(item.zone) + "</span>" +
+            '<button type="button" class="inv-btn-mini" onclick="deletePlantFromGarden(\'' + escMascota(item.id) + '\')">Borrar</button>' +
+          "</div>" +
         "</div>" +
         '<div class="msc-desc">Riego: ' + escMascota(item.waterNote) + " - Abono: " + escMascota(item.feedNote) + "</div>" +
         '<div class="msc-desc" style="color:var(--text-main);">Regada: ' + escMascota(item.lastWater) + " - Abonada: " + escMascota(item.lastFeed) + "</div>" +
@@ -1270,7 +1405,8 @@ function renderTitasAreaView() {
 
 function renderMascotaModule(container) {
   ensureMascotaStyles();
-  mascotaState = normalizeMascotaState(mascotaState);
+  mascotaState = loadMascotaLocal();
+
   var host = container || document.getElementById("seccion-dinamica");
   if (!host) return;
 
@@ -1300,11 +1436,13 @@ window.saveFrodoCleanRecord = saveFrodoCleanRecord;
 window.addFrodoAgendaEntry = addFrodoAgendaEntry;
 window.toggleFrodoAgendaItem = toggleFrodoAgendaItem;
 window.editFrodoAgendaItem = editFrodoAgendaItem;
-window.saveFrodoVetHistory = saveFrodoVetHistory;
+window.addFrodoHistoryEntry = addFrodoHistoryEntry;
+window.deleteFrodoHistoryEntry = deleteFrodoHistoryEntry;
 window.setPlantSeason = setPlantSeason;
 window.savePlantLookup = savePlantLookup;
 window.deletePlantLookupRecord = deletePlantLookupRecord;
 window.addPlantToGarden = addPlantToGarden;
+window.deletePlantFromGarden = deletePlantFromGarden;
 window.markPlantCare = markPlantCare;
 window.handleMemorialPhoto = handleMemorialPhoto;
 window.addFamilyMemory = addFamilyMemory;

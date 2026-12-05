@@ -12,6 +12,29 @@ var pinFeedbackMessage = "";
 var pinSearchQuery = "";
 var vocalTechIdx = 0;
 var vocalPlayIdx = 0;
+var expandedSongId = null;
+var editingSongId = null;
+
+var LOCAL_BOOK_FALLBACKS = [
+  { title: "Caperucita Roja", author: "Hermanos Grimm / Charles Perrault", genre: "Cuento Clásico", cover: "" },
+  { title: "Las aventuras de Pinocho", author: "Carlo Collodi", genre: "Cuento Clásico", cover: "" },
+  { title: "Harry Potter y la piedra filosofal", author: "J. K. Rowling", genre: "Fantasía", cover: "" },
+  { title: "Harry Potter y la cámara secreta", author: "J. K. Rowling", genre: "Fantasía", cover: "" },
+  { title: "Harry Potter y el prisionero de Azkaban", author: "J. K. Rowling", genre: "Fantasía", cover: "" },
+  { title: "El Nombre del Viento", author: "Patrick Rothfuss", genre: "Fantasía", cover: "" },
+  { title: "Cazadores de Sombras: Ciudad de Hueso", author: "Cassandra Clare", genre: "Fantasía Urbana", cover: "" },
+  { title: "El Imperio Final", author: "Brandon Sanderson", genre: "Fantasía", cover: "" }
+];
+
+function normalizeSearchText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 /* --- 200 PINS GENERATOR PER SECTION --- */
 function generateCategoryPins(prefix, titlePrefix, icon, verbs, count) {
@@ -229,14 +252,34 @@ function loadBiblioBooks() {
 function loadBiblioNovel() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY_BIBLIO_NOVEL);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      var parsed = JSON.parse(raw);
+      var logs = Array.isArray(parsed.blockLogs) ? parsed.blockLogs.slice() : [];
+      if (logs.length === 0 && parsed.blockLog && String(parsed.blockLog).trim()) {
+        logs.push({
+          id: "nlog_leg_" + Date.now(),
+          date: new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" }),
+          text: String(parsed.blockLog).trim()
+        });
+      }
+      var cnt = (typeof parsed.blockCount === "number" && !isNaN(parsed.blockCount))
+        ? Math.max(0, parsed.blockCount)
+        : 0;
+      return {
+        driveUrl: parsed.driveUrl || "https://docs.google.com/",
+        title: parsed.title || "Mi Novela de Fantasía & Duendes",
+        progressNotes: parsed.progressNotes || "",
+        blockCount: cnt,
+        blockLogs: logs
+      };
+    }
   } catch (e) {}
   return {
     driveUrl: "https://docs.google.com/",
     title: "Mi Novela de Fantasía & Duendes",
     progressNotes: "Avanzando en el Capítulo 4. La protagonista descubre la puerta oculta.",
-    blockCount: 3,
-    blockLog: "Bloqueo de escena en el bosque resuelto cambiando de punto de vista."
+    blockCount: 0,
+    blockLogs: []
   };
 }
 
@@ -253,11 +296,40 @@ function loadBiblioArt() {
 function loadBiblioMusic() {
   try {
     var raw = localStorage.getItem(STORAGE_KEY_BIBLIO_MUSIC);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      var arr = JSON.parse(raw);
+      return arr.map(function(item) {
+        return {
+          id: item.id || ("m_" + Math.random()),
+          title: item.title || "Sin título",
+          artist: item.artist || "Desconocido",
+          key: item.key || "Tonalidad estándar",
+          chords: item.chords || "-",
+          notes: item.notes || "",
+          fullLyrics: item.fullLyrics || ""
+        };
+      });
+    }
   } catch (e) {}
   return [
-    { id: "m1", title: "Hallelujah / Aleluya", artist: "Elena Rose / Leonard Cohen", key: "Sol Mayor (G)", chords: "G - Em - G - Em - C - D - G - D", notes: "Cantar con matiz rasgado y suave respiración en el verso 2." },
-    { id: "m2", title: "Rojo", artist: "J Balvin", key: "Do Menor (Cm)", chords: "Cm - Ab - Eb - Bb", notes: "Trabajar tempo fluido y entonación de pecho." }
+    {
+      id: "m1",
+      title: "Hallelujah / Aleluya",
+      artist: "Elena Rose / Leonard Cohen",
+      key: "Sol Mayor (G)",
+      chords: "G - Em - G - Em - C - D - G - D",
+      notes: "Cantar con matiz rasgado y suave respiración en el verso 2.",
+      fullLyrics: ""
+    },
+    {
+      id: "m2",
+      title: "Rojo",
+      artist: "J Balvin",
+      key: "Do Menor (Cm)",
+      chords: "Cm - Ab - Eb - Bb",
+      notes: "Trabajar tempo fluido y entonación de pecho.",
+      fullLyrics: ""
+    }
   ];
 }
 
@@ -367,13 +439,13 @@ function renderSubLibros(container) {
     "</div>" +
 
     "<div class=\"card\">" +
-      "<h4>➕ Añadir / Buscar Libro en Google Books</h4>" +
+      "<h4>➕ Añadir / Buscar Libro en Internet</h4>" +
       "<div style=\"display:flex; flex-direction:column; gap:0.45rem; margin-top:0.5rem;\">" +
         "<div style=\"display:flex; gap:0.4rem;\">" +
-          "<input type=\"text\" id=\"book-search-input\" class=\"profile-input\" style=\"flex:1;\" placeholder=\"Buscar por título o autor...\">" +
-          "<button class=\"btn-submit\" style=\"font-size:0.78rem; padding:0.45rem;\" onclick=\"searchGoogleBooks()\">🔍 Autocompletar</button>" +
+          "<input type=\"text\" id=\"book-search-input\" class=\"profile-input\" style=\"flex:1;\" placeholder=\"Buscar en Google Books y OpenLibrary (título, saga o autor)...\">" +
+          "<button class=\"btn-submit\" style=\"font-size:0.78rem; padding:0.45rem;\" onclick=\"searchGoogleBooks()\">🔍 Buscar</button>" +
         "</div>" +
-        "<div id=\"google-books-results\" style=\"display:none; flex-direction:column; gap:0.3rem; max-height:160px; overflow-y:auto; background:rgba(0,0,0,0.4); padding:0.4rem; border-radius:6px;\"></div>" +
+        "<div id=\"google-books-results\" style=\"display:none; flex-direction:column; gap:0.3rem; max-height:200px; overflow-y:auto; background:rgba(0,0,0,0.4); padding:0.4rem; border-radius:6px;\"></div>" +
 
         "<input type=\"text\" id=\"book-add-title\" class=\"profile-input\" placeholder=\"Título del libro\">" +
         "<input type=\"text\" id=\"book-add-author\" class=\"profile-input\" placeholder=\"Autor / Autora\">" +
@@ -420,6 +492,114 @@ function renderBooksShelfRow(books) {
   return html;
 }
 
+function renderBookSuggestionsList(resBox, items, notePrefix) {
+  if (!items || items.length === 0) {
+    resBox.innerHTML = "<div style=\"font-size:0.75rem; color:var(--text-muted);\">No se encontraron coincidencias. Puedes rellenar los campos a mano.</div>";
+    return;
+  }
+  var html = "";
+  if (notePrefix) {
+    html += "<div style=\"font-size:0.68rem; color:#fbbf24; margin-bottom:0.2rem;\">" + escapeAttr(notePrefix) + "</div>";
+  }
+  for (var i = 0; i < items.length; i++) {
+    var it = items[i];
+    html += "" +
+      "<div style=\"font-size:0.72rem; padding:0.35rem 0.45rem; background:rgba(255,255,255,0.08); border-radius:4px; cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:0.4rem;\" onclick=\"selectGoogleBook('" + escapeAttr(it.title) + "', '" + escapeAttr(it.author) + "', '" + escapeAttr(it.genre) + "', '" + escapeAttr(it.cover) + "')\">" +
+        "<span><strong>" + escapeAttr(it.title) + "</strong> — " + escapeAttr(it.author) + "</span>" +
+        "<span style=\"color:#34d399; font-weight:700; white-space:nowrap;\">Elegir ➔</span>" +
+      "</div>";
+  }
+  resBox.innerHTML = html;
+}
+
+function getLocalFallbackBooks(q) {
+  var normQ = normalizeSearchText(q);
+  if (!normQ) return [];
+  var words = normQ.split(" ").filter(function(w) { return w.length >= 2; });
+  return LOCAL_BOOK_FALLBACKS.filter(function(b) {
+    var hay = normalizeSearchText(b.title + " " + b.author + " " + b.genre);
+    if (hay.indexOf(normQ) !== -1) return true;
+    for (var i = 0; i < words.length; i++) {
+      if (hay.indexOf(words[i]) !== -1) return true;
+    }
+    return false;
+  });
+}
+
+function mergeUniqueBookResults(lists) {
+  var seen = {};
+  var merged = [];
+  for (var l = 0; l < lists.length; l++) {
+    var arr = lists[l] || [];
+    for (var i = 0; i < arr.length; i++) {
+      var item = arr[i];
+      var key = normalizeSearchText(item.title) + "|" + normalizeSearchText(item.author);
+      if (!seen[key] && item.title) {
+        seen[key] = true;
+        merged.push(item);
+      }
+      if (merged.length >= 12) return merged;
+    }
+  }
+  return merged;
+}
+
+function fetchGoogleBooksQuery(queryText) {
+  var url = "https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(queryText) + "&maxResults=8";
+  return fetch(url)
+    .then(function(r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then(function(data) {
+      var mapped = [];
+      if (data && Array.isArray(data.items)) {
+        for (var i = 0; i < data.items.length; i++) {
+          var info = data.items[i].volumeInfo || {};
+          var title = info.title || "Sin título";
+          var authors = (info.authors && info.authors.length > 0) ? info.authors.join(", ") : "Autor desconocido";
+          var cover = (info.imageLinks && (info.imageLinks.thumbnail || info.imageLinks.smallThumbnail)) || "";
+          cover = cover.replace(/^http:\/\//i, "https://");
+          var categories = (info.categories && info.categories.length > 0) ? info.categories[0] : "Fantasía";
+          mapped.push({ title: title, author: authors, genre: categories, cover: cover });
+        }
+      }
+      return mapped;
+    })
+    .catch(function() { return []; });
+}
+
+function fetchOpenLibraryQuery(queryText) {
+  var url = "https://openlibrary.org/search.json?q=" + encodeURIComponent(queryText) + "&limit=8";
+  return fetch(url)
+    .then(function(r) {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    })
+    .then(function(data) {
+      var mapped = [];
+      if (data && Array.isArray(data.docs)) {
+        for (var i = 0; i < data.docs.length; i++) {
+          var doc = data.docs[i] || {};
+          var title = doc.title || "";
+          if (!title) continue;
+          var authors = (Array.isArray(doc.author_name) && doc.author_name.length > 0)
+            ? doc.author_name.slice(0, 2).join(", ")
+            : "Autor desconocido";
+          var cover = doc.cover_i
+            ? ("https://covers.openlibrary.org/b/id/" + doc.cover_i + "-M.jpg")
+            : "";
+          var genre = (Array.isArray(doc.subject) && doc.subject.length > 0)
+            ? doc.subject[0]
+            : "Fantasía";
+          mapped.push({ title: title, author: authors, genre: genre, cover: cover });
+        }
+      }
+      return mapped;
+    })
+    .catch(function() { return []; });
+}
+
 function searchGoogleBooks() {
   var qEl = document.getElementById("book-search-input");
   var resBox = document.getElementById("google-books-results");
@@ -428,34 +608,30 @@ function searchGoogleBooks() {
   if (!q) return;
 
   resBox.style.display = "flex";
-  resBox.innerHTML = "<div style=\"font-size:0.75rem; color:var(--text-muted);\">Buscando en Google Books...</div>";
+  resBox.innerHTML = "<div style=\"font-size:0.75rem; color:var(--text-muted);\">Buscando en Google Books y OpenLibrary...</div>";
 
-  fetch("https://www.googleapis.com/books/v1/volumes?q=" + encodeURIComponent(q) + "&maxResults=4")
-    .then(function(r) { return r.json(); })
-    .then(function(data) {
-      if (!data.items || data.items.length === 0) {
-        resBox.innerHTML = "<div style=\"font-size:0.75rem; color:var(--text-muted);\">No se encontraron coincidencias. Se puede meter a mano.</div>";
-        return;
-      }
-      var html = "";
-      for (var i = 0; i < data.items.length; i++) {
-        var info = data.items[i].volumeInfo || {};
-        var title = info.title || "Sin título";
-        var authors = (info.authors && info.authors.length > 0) ? info.authors.join(", ") : "Autor desconocido";
-        var cover = (info.imageLinks && info.imageLinks.thumbnail) ? info.imageLinks.thumbnail : "";
-        var categories = (info.categories && info.categories.length > 0) ? info.categories[0] : "Fantasía";
+  var normClean = normalizeSearchText(q);
+  var primaryQuery = (normClean && normClean !== q.toLowerCase()) ? normClean : q;
 
-        html += "" +
-          "<div style=\"font-size:0.72rem; padding:0.3rem; background:rgba(255,255,255,0.08); border-radius:4px; cursor:pointer; display:flex; justify-content:space-between; align-items:center;\" onclick=\"selectGoogleBook('" + escapeAttr(title) + "', '" + escapeAttr(authors) + "', '" + escapeAttr(categories) + "', '" + escapeAttr(cover) + "')\">" +
-            "<span><strong>" + escapeAttr(title) + "</strong> — " + escapeAttr(authors) + "</span>" +
-            "<span style=\"color:#34d399; font-weight:700;\">Elegir ➔</span>" +
-          "</div>";
-      }
-      resBox.innerHTML = html;
-    })
-    .catch(function() {
-      resBox.innerHTML = "<div style=\"font-size:0.75rem; color:#f87171;\">Error de red o sin conexión. Puedes rellenar a mano.</div>";
-    });
+  Promise.all([
+    fetchGoogleBooksQuery(q),
+    primaryQuery !== q ? fetchGoogleBooksQuery(primaryQuery) : Promise.resolve([]),
+    fetchOpenLibraryQuery(q),
+    primaryQuery !== q ? fetchOpenLibraryQuery(primaryQuery) : Promise.resolve([])
+  ]).then(function(results) {
+    var combined = mergeUniqueBookResults(results);
+    if (combined.length > 0) {
+      renderBookSuggestionsList(resBox, combined, "Resultados en internet (Google Books + OpenLibrary):");
+      return;
+    }
+
+    var localMatches = getLocalFallbackBooks(q);
+    if (localMatches.length > 0) {
+      renderBookSuggestionsList(resBox, localMatches, "Sin resultados externos · Sugerencias locales:");
+    } else {
+      resBox.innerHTML = "<div style=\"font-size:0.75rem; color:#f87171;\">No se encontraron libros en internet ni en el respaldo local. Puedes rellenar los campos a mano.</div>";
+    }
+  });
 }
 
 function selectGoogleBook(title, author, genre, cover) {
@@ -509,12 +685,27 @@ function deleteBook(id) {
 
 /* --- 2. SUB-MODULE: NOVELA --- */
 function renderSubNovela(container) {
+  var logs = Array.isArray(biblioNovel.blockLogs) ? biblioNovel.blockLogs : [];
+  var logsHtml = "";
+
+  for (var i = 0; i < logs.length; i++) {
+    var item = logs[i];
+    logsHtml += "" +
+      "<div style=\"background:rgba(0,0,0,0.28); border:1px solid var(--border); border-radius:6px; padding:0.5rem 0.6rem; display:flex; justify-content:space-between; align-items:flex-start; gap:0.5rem;\">" +
+        "<div style=\"font-size:0.78rem; color:var(--text-main); line-height:1.35;\">" +
+          "<span style=\"font-size:0.68rem; color:#fbbf24; font-weight:700; margin-right:0.35rem;\">" + escapeAttr(item.date || "") + "</span>" +
+          "<span>" + escapeAttr(item.text) + "</span>" +
+        "</div>" +
+        "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" onclick=\"deleteNovelBlockLog('" + escapeAttr(item.id) + "')\">Borrar</button>" +
+      "</div>";
+  }
+
   var html = "" +
     renderPinsBlock("Novela & Escritura", "pin_nov", "claim-pin-num-novela", PINS_NOVELA) +
 
     "<div class=\"card\" style=\"border-color:#ec4899; margin-bottom:1rem;\">" +
       "<h4>✍️ Borrador, Bloqueos y Progreso</h4>" +
-      "<p style=\"font-size:0.78rem; color:var(--text-muted); margin-bottom:0.6rem;\">Enlace directo a tu borrador de Google Drive y registro de bloqueos superados.</p>" +
+      "<p style=\"font-size:0.78rem; color:var(--text-muted); margin-bottom:0.6rem;\">Enlace directo a tu borrador de Google Drive y registro acumulativo de bloqueos superados.</p>" +
       "<a href=\"" + escapeAttr(biblioNovel.driveUrl) + "\" target=\"_blank\" rel=\"noopener noreferrer\" class=\"btn-submit\" style=\"display:inline-block; font-size:0.82rem; padding:0.45rem 0.8rem; background:#ec4899; text-decoration:none; margin-bottom:0.6rem;\">📂 Abrir Novela en Google Drive ↗</a>" +
 
       "<div class=\"profile-form-group\">" +
@@ -527,15 +718,25 @@ function renderSubNovela(container) {
         "<textarea id=\"novel-notes-input\" class=\"profile-input\" rows=\"2\" onchange=\"updateNovelData()\">" + escapeAttr(biblioNovel.progressNotes) + "</textarea>" +
       "</div>" +
 
-      "<div class=\"profile-form-group\">" +
-        "<label>Registro de bloqueos superados / cómo saliste del bucle:</label>" +
-        "<input type=\"text\" id=\"novel-blocklog-input\" class=\"profile-input\" value=\"" + escapeAttr(biblioNovel.blockLog || "") + "\" onchange=\"updateNovelData()\">" +
+      "<div style=\"display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem; background:rgba(0,0,0,0.25); padding:0.55rem; border-radius:6px; margin-bottom:0.75rem;\">" +
+        "<span style=\"font-size:0.8rem;\">Bloqueos superados: <strong id=\"novel-block-count-val\">" + biblioNovel.blockCount + "</strong></span>" +
+        "<div style=\"display:flex; gap:0.4rem; flex-wrap:wrap;\">" +
+          "<button class=\"btn-secondary\" onclick=\"resetNovelBlockCounterToZero()\">Empezar en 0</button>" +
+          "<button class=\"btn-secondary\" onclick=\"incNovelBlock()\">+1 Bloqueo Superado 🎉</button>" +
+        "</div>" +
       "</div>" +
 
-      "<div style=\"display:flex; justify-content:space-between; align-items:center; background:rgba(0,0,0,0.25); padding:0.5rem; border-radius:6px;\">" +
-        "<span style=\"font-size:0.78rem;\">Bloqueos superados: <strong>" + biblioNovel.blockCount + "</strong></span>" +
-        "<button class=\"btn-secondary\" onclick=\"incNovelBlock()\">¡Registrar Bloqueo Superado! 🎉</button>" +
+      "<div class=\"profile-form-group\">" +
+        "<label>Registro de bloqueos superados y ayudas (se van sumando):</label>" +
+        "<div style=\"display:flex; gap:0.4rem; margin-top:0.25rem;\">" +
+          "<input type=\"text\" id=\"novel-new-blocklog\" class=\"profile-input\" style=\"flex:1;\" placeholder=\"Ej: Salí del bucle cambiando el punto de vista o con ayuda de...\">" +
+          "<button class=\"btn-submit\" style=\"font-size:0.76rem; padding:0.4rem 0.7rem;\" onclick=\"addNovelBlockLog()\">Añadir al registro</button>" +
+        "</div>" +
       "</div>" +
+
+      (logsHtml
+        ? "<div style=\"display:flex; flex-direction:column; gap:0.4rem; margin-top:0.5rem;\">" + logsHtml + "</div>"
+        : "<div style=\"font-size:0.72rem; color:var(--text-muted); font-style:italic;\">Todavía no hay entradas registradas.</div>") +
     "</div>" +
 
     "<div class=\"card\" style=\"border-color:#34d399; background:rgba(16,185,129,0.06);\">" +
@@ -558,17 +759,47 @@ function renderSubNovela(container) {
 function updateNovelData() {
   biblioNovel.title = document.getElementById("novel-title-input").value.trim();
   biblioNovel.progressNotes = document.getElementById("novel-notes-input").value.trim();
-  var bl = document.getElementById("novel-blocklog-input");
-  if (bl) biblioNovel.blockLog = bl.value.trim();
   saveBiblioData();
 }
 
+function resetNovelBlockCounterToZero() {
+  biblioNovel.blockCount = 0;
+  saveBiblioData();
+  renderBiblioSubcontent();
+}
+
 function incNovelBlock() {
-  biblioNovel.blockCount++;
+  biblioNovel.blockCount = (biblioNovel.blockCount || 0) + 1;
   if (!unlockedPins["pin_nov_2"]) {
     unlockedPins["pin_nov_2"] = true;
     saveUnlockedPins();
   }
+  saveBiblioData();
+  renderBiblioSubcontent();
+}
+
+function addNovelBlockLog() {
+  var inp = document.getElementById("novel-new-blocklog");
+  if (!inp) return;
+  var txt = inp.value.trim();
+  if (!txt) return;
+
+  if (!Array.isArray(biblioNovel.blockLogs)) biblioNovel.blockLogs = [];
+  biblioNovel.blockLogs.unshift({
+    id: "nlog_" + Date.now(),
+    date: new Date().toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" }),
+    text: txt
+  });
+  inp.value = "";
+  saveBiblioData();
+  renderBiblioSubcontent();
+}
+
+function deleteNovelBlockLog(logId) {
+  if (!Array.isArray(biblioNovel.blockLogs)) return;
+  biblioNovel.blockLogs = biblioNovel.blockLogs.filter(function(item) {
+    return item.id !== logId;
+  });
   saveBiblioData();
   renderBiblioSubcontent();
 }
@@ -617,10 +848,15 @@ function renderSubArte(container) {
     var a = biblioArt[i];
     var imgSrc = a.image || "https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=200&q=80";
     html += "" +
-      "<div style=\"background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:8px; padding:0.5rem; text-align:center;\">" +
-        "<img src=\"" + escapeAttr(imgSrc) + "\" style=\"width:100%; height:90px; object-fit:cover; border-radius:6px; margin-bottom:0.3rem;\">" +
-        "<div style=\"font-size:0.78rem; font-weight:700;\">" + escapeAttr(a.title) + "</div>" +
-        "<div style=\"font-size:0.68rem; color:var(--text-muted);\">" + escapeAttr(a.technique) + "</div>" +
+      "<div style=\"background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:8px; padding:0.5rem; text-align:center; display:flex; flex-direction:column; justify-content:space-between;\">" +
+        "<div>" +
+          "<img src=\"" + escapeAttr(imgSrc) + "\" style=\"width:100%; height:90px; object-fit:cover; border-radius:6px; margin-bottom:0.3rem;\">" +
+          "<div style=\"font-size:0.78rem; font-weight:700;\">" + escapeAttr(a.title) + "</div>" +
+          "<div style=\"font-size:0.68rem; color:var(--text-muted);\">" + escapeAttr(a.technique) + "</div>" +
+        "</div>" +
+        "<div style=\"margin-top:0.4rem;\">" +
+          "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" onclick=\"deleteArtPiece('" + escapeAttr(a.id) + "')\">🗑️ Borrar</button>" +
+        "</div>" +
       "</div>";
   }
 
@@ -678,7 +914,108 @@ function addArtPiece() {
   renderBiblioSubcontent();
 }
 
+function deleteArtPiece(id) {
+  biblioArt = biblioArt.filter(function(a) { return a.id !== id; });
+  saveBiblioData();
+  renderBiblioSubcontent();
+}
+
 /* --- 4. SUB-MODULE: MÚSICA --- */
+function toggleEditSongLyrics(songId) {
+  editingSongId = (editingSongId === songId) ? null : songId;
+  renderBiblioSubcontent();
+}
+
+function escapeHtmlBasic(str) {
+  return String(str || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function openSongLyricsPage(songId) {
+  var song = null;
+  for (var i = 0; i < biblioMusic.length; i++) {
+    if (biblioMusic[i].id === songId) {
+      song = biblioMusic[i];
+      break;
+    }
+  }
+  if (!song) return;
+
+  var win = window.open("", "_blank");
+  if (!win) {
+    alert("Permite las ventanas emergentes en el navegador para abrir la letra en una página nueva.");
+    return;
+  }
+
+  var safeTitle = escapeHtmlBasic(song.title || "Canción");
+  var safeArtist = escapeHtmlBasic(song.artist || "");
+  var safeKey = escapeHtmlBasic(song.key || "");
+  var safeChords = escapeHtmlBasic(song.chords || "");
+  var safeNotes = escapeHtmlBasic(song.notes || "");
+  var rawLyrics = (song.fullLyrics && String(song.fullLyrics).trim())
+    ? String(song.fullLyrics)
+    : "Aún no hay letra añadida para esta canción.\n\nVuelve a la Biblioteca, pulsa 'Editar letra' y pega aquí la letra completa.";
+  var safeLyrics = escapeHtmlBasic(rawLyrics);
+
+  var docHtml = '<!DOCTYPE html>' +
+    '<html lang="es">' +
+    '<head>' +
+      '<meta charset="UTF-8">' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
+      '<title>' + safeTitle + ' — Letra</title>' +
+      '<style>' +
+        'body { margin:0; padding:2rem 1.5rem 4rem; background:#14091d; color:#fef08a; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }' +
+        '.wrap { max-width:780px; margin:0 auto; }' +
+        '.top-bar { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; border-bottom:1px solid rgba(244,114,182,0.35); padding-bottom:1rem; margin-bottom:1.5rem; }' +
+        'h1 { margin:0 0 0.25rem; font-size:1.7rem; color:#f472b6; }' +
+        '.artist { color:#cbd5e1; font-size:0.95rem; }' +
+        '.meta { display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem; font-size:0.85rem; }' +
+        '.pill { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:999px; padding:0.25rem 0.7rem; color:#34d399; font-family:monospace; }' +
+        '.controls { display:flex; gap:0.45rem; }' +
+        'button { background:#2a133b; color:#fef08a; border:1px solid #f472b6; border-radius:8px; padding:0.45rem 0.75rem; font-size:0.85rem; font-weight:700; cursor:pointer; }' +
+        'button:hover { background:#3b1952; }' +
+        '.notes { background:rgba(255,255,255,0.05); border-left:3px solid #fbbf24; padding:0.65rem 0.9rem; border-radius:6px; color:#f8fafc; font-style:italic; margin-bottom:1.5rem; font-size:0.95rem; }' +
+        '#lyrics { font-size:1.25rem; line-height:1.95; white-space:pre-line; word-break:break-word; color:#fef9c3; }' +
+        '@media print { .controls { display:none; } body { background:#fff; color:#111; } #lyrics { color:#111; } .pill { color:#111; border-color:#999; } }' +
+      '</style>' +
+    '</head>' +
+    '<body>' +
+      '<div class="wrap">' +
+        '<div class="top-bar">' +
+          '<div>' +
+            '<h1>' + safeTitle + '</h1>' +
+            (safeArtist ? '<div class="artist">' + safeArtist + '</div>' : '') +
+            '<div class="meta">' +
+              (safeKey ? '<span class="pill">Tonalidad: ' + safeKey + '</span>' : '') +
+              (safeChords && safeChords !== '-' ? '<span class="pill">Acordes: ' + safeChords + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="controls">' +
+            '<button onclick="changeSize(-0.12)">A-</button>' +
+            '<button onclick="changeSize(0.12)">A+</button>' +
+          '</div>' +
+        '</div>' +
+        (safeNotes ? '<div class="notes">📝 ' + safeNotes + '</div>' : '') +
+        '<div id="lyrics">' + safeLyrics + '</div>' +
+      '</div>' +
+      '<script>' +
+        'var currentRem = 1.25;' +
+        'function changeSize(delta) {' +
+          'currentRem = Math.max(0.9, Math.min(2.4, Math.round((currentRem + delta) * 100) / 100));' +
+          'document.getElementById("lyrics").style.fontSize = currentRem + "rem";' +
+        '}' +
+      '<\/script>' +
+    '</body>' +
+    '</html>';
+
+  win.document.open();
+  win.document.write(docHtml);
+  win.document.close();
+}
+
 function renderSubMusica(container) {
   var techNum = (vocalTechIdx % VOCAL_TECHNIQUES.length) + 1;
   var playNum = (vocalPlayIdx % VOCAL_PLAYS.length) + 1;
@@ -690,28 +1027,50 @@ function renderSubMusica(container) {
 
     "<div class=\"card\" style=\"margin-bottom:1rem;\">" +
       "<h4>🎶 Cancionero Personal de Clara</h4>" +
+      "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-top:0.2rem;\">Toca el título de una canción para abrir su letra completa en una página limpia.</div>" +
       "<div style=\"display:flex; flex-direction:column; gap:0.45rem; margin-top:0.5rem;\">" +
         "<input type=\"text\" id=\"mus-title-add\" class=\"profile-input\" placeholder=\"Título de la canción\">" +
         "<input type=\"text\" id=\"mus-artist-add\" class=\"profile-input\" placeholder=\"Artista / Autor\">" +
         "<input type=\"text\" id=\"mus-key-add\" class=\"profile-input\" placeholder=\"Tonalidad cómoda (Ej: Sol Mayor / G)\">" +
         "<input type=\"text\" id=\"mus-chords-add\" class=\"profile-input\" placeholder=\"Acordes (Ej: G - Em - C - D)\">" +
-        "<input type=\"text\" id=\"mus-notes-add\" class=\"profile-input\" placeholder=\"Notas de voz / Dónde respirar / Matiz\">" +
+        "<input type=\"text\" id=\"mus-notes-add\" class=\"profile-input\" placeholder=\"Notas de voz / Frase o trozo destacado\">" +
+        "<textarea id=\"mus-lyrics-add\" class=\"profile-input\" rows=\"3\" placeholder=\"Letra completa de la canción...\"></textarea>" +
         "<button class=\"btn-submit\" style=\"font-size:0.8rem; padding:0.4rem;\" onclick=\"addMusicSong()\">Añadir al Cancionero</button>" +
       "</div>" +
 
-      "<div style=\"display:flex; flex-direction:column; gap:0.6rem; margin-top:0.8rem;\">";
+      "<div style=\"display:flex; flex-direction:column; gap:0.65rem; margin-top:0.8rem;\">";
 
   for (var i = 0; i < biblioMusic.length; i++) {
     var m = biblioMusic[i];
+    var isEditing = editingSongId === m.id;
+    var hasLyrics = !!(m.fullLyrics && String(m.fullLyrics).trim());
+
     html += "" +
-      "<div style=\"background:rgba(0,0,0,0.25); border:1px solid var(--border); border-radius:8px; padding:0.65rem;\">" +
-        "<div style=\"display:flex; justify-content:space-between;\">" +
-          "<span style=\"font-weight:700; color:#f472b6;\">" + escapeAttr(m.title) + "</span>" +
-          "<span style=\"font-size:0.7rem; color:#fbbf24; font-weight:700;\">" + escapeAttr(m.key) + "</span>" +
+      "<div style=\"background:rgba(0,0,0,0.25); border:1px solid var(--border); border-radius:8px; padding:0.7rem;\">" +
+        "<div style=\"cursor:pointer;\" onclick=\"openSongLyricsPage('" + escapeAttr(m.id) + "')\">" +
+          "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.4rem;\">" +
+            "<span style=\"font-weight:700; color:#f472b6;\">" + escapeAttr(m.title) + " <span style=\"font-size:0.68rem; color:#34d399; font-weight:600;\">(abrir letra ↗)</span></span>" +
+            "<span style=\"font-size:0.7rem; color:#fbbf24; font-weight:700;\">" + escapeAttr(m.key) + "</span>" +
+          "</div>" +
+          "<div style=\"font-size:0.74rem; color:var(--text-muted); margin-bottom:0.25rem;\">" + escapeAttr(m.artist) + "</div>" +
+          "<div style=\"font-size:0.78rem; font-weight:700; color:#34d399; font-family:monospace;\">🎵 " + escapeAttr(m.chords) + "</div>" +
+          (m.notes ? "<div style=\"font-size:0.72rem; color:var(--text-main); margin-top:0.2rem; font-style:italic;\">📝 " + escapeAttr(m.notes) + "</div>" : "") +
+          "<div style=\"font-size:0.7rem; color:#cbd5e1; margin-top:0.3rem;\">" +
+            (hasLyrics ? "Letra guardada lista para abrir." : "Sin letra guardada todavía.") +
+          "</div>" +
         "</div>" +
-        "<div style=\"font-size:0.74rem; color:var(--text-muted); margin-bottom:0.25rem;\">" + escapeAttr(m.artist) + "</div>" +
-        "<div style=\"font-size:0.78rem; font-weight:700; color:#34d399; font-family:monospace;\">🎵 " + escapeAttr(m.chords) + "</div>" +
-        (m.notes ? "<div style=\"font-size:0.72rem; color:var(--text-main); margin-top:0.2rem; font-style:italic;\">📝 " + escapeAttr(m.notes) + "</div>" : "") +
+        (isEditing
+          ? "<div style=\"margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid rgba(255,255,255,0.12);\">" +
+              "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-bottom:0.25rem;\">Editar letra completa:</div>" +
+              "<textarea id=\"song-lyrics-edit-" + escapeAttr(m.id) + "\" class=\"profile-input\" rows=\"10\" style=\"width:100%; font-size:0.84rem; line-height:1.5;\">" + escapeAttr(m.fullLyrics || "") + "</textarea>" +
+              "<div style=\"display:flex; gap:0.45rem; margin-top:0.45rem; flex-wrap:wrap;\">" +
+                "<button class=\"btn-submit\" style=\"font-size:0.74rem; padding:0.35rem 0.65rem;\" onclick=\"saveSongLyrics('" + escapeAttr(m.id) + "')\">Guardar letra</button>" +
+                "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Cancelar</button>" +
+              "</div>" +
+            "</div>"
+          : "<div style=\"margin-top:0.5rem;\">" +
+              "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Editar letra</button>" +
+            "</div>") +
       "</div>";
   }
 
@@ -740,6 +1099,19 @@ function renderSubMusica(container) {
   container.innerHTML = html;
 }
 
+function saveSongLyrics(songId) {
+  var ta = document.getElementById("song-lyrics-edit-" + songId);
+  for (var i = 0; i < biblioMusic.length; i++) {
+    if (biblioMusic[i].id === songId) {
+      biblioMusic[i].fullLyrics = ta ? ta.value : (biblioMusic[i].fullLyrics || "");
+      break;
+    }
+  }
+  editingSongId = null;
+  saveBiblioData();
+  renderBiblioSubcontent();
+}
+
 function cycleVocalTechnique() {
   vocalTechIdx++;
   renderBiblioSubcontent();
@@ -753,13 +1125,15 @@ function cycleVocalPlay() {
 function addMusicSong() {
   var t = document.getElementById("mus-title-add").value.trim();
   if (!t) return;
+  var lyrEl = document.getElementById("mus-lyrics-add");
   biblioMusic.unshift({
     id: "m_" + Date.now(),
     title: t,
     artist: document.getElementById("mus-artist-add").value.trim() || "Desconocido",
     key: document.getElementById("mus-key-add").value.trim() || "Tonalidad estándar",
     chords: document.getElementById("mus-chords-add").value.trim() || "-",
-    notes: document.getElementById("mus-notes-add").value.trim()
+    notes: document.getElementById("mus-notes-add").value.trim(),
+    fullLyrics: lyrEl ? lyrEl.value : ""
   });
   if (!unlockedPins["pin_mus_2"]) {
     unlockedPins["pin_mus_2"] = true;
@@ -871,12 +1245,21 @@ window.saveNewBook = saveNewBook;
 window.toggleBookStatus = toggleBookStatus;
 window.deleteBook = deleteBook;
 window.updateNovelData = updateNovelData;
+window.resetNovelBlockCounterToZero = resetNovelBlockCounterToZero;
 window.incNovelBlock = incNovelBlock;
+window.addNovelBlockLog = addNovelBlockLog;
+window.deleteNovelBlockLog = deleteNovelBlockLog;
 window.triggerNovelSpark = triggerNovelSpark;
 window.generateColorPalette = generateColorPalette;
 window.generateArtPrompt = generateArtPrompt;
 window.addArtPiece = addArtPiece;
+window.deleteArtPiece = deleteArtPiece;
 window.addMusicSong = addMusicSong;
+window.toggleSongLyrics = toggleSongLyrics;
+window.toggleEditSongLyrics = toggleEditSongLyrics;
+window.saveSongLyrics = saveSongLyrics;
 window.cycleVocalTechnique = cycleVocalTechnique;
 window.cycleVocalPlay = cycleVocalPlay;
 window.addChispaItem = addChispaItem;
+window.openSongLyricsPage = openSongLyricsPage;
+window.toggleEditSongLyrics = toggleEditSongLyrics;
