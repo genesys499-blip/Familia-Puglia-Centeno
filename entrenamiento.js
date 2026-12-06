@@ -8,6 +8,7 @@
    - Explicaciones claras, cortas y directas cuidando espalda y cinto.
    - Confirmación si se intenta registrar una 2ª sesión en el mismo día.
    - Calculadora de calorías/macros, autocompletado, registro de peso y 300 pines.
+   - Sincronización unificada del reto en Supabase entre dispositivos.
    ========================================================= */
 
 var STORAGE_KEY_WORKOUT_CHECKED = "fpc_workout_checked_tasks_v2";
@@ -28,10 +29,107 @@ var ROUTINES_PER_GROUP_COUNT = 30;
 var WEEKLY_GOAL_SESSIONS = 3;
 var currentWorkoutSubTab = "rutina"; // "rutina" | "nutricion" | "duelo"
 var activeMealSlotFilter = "desayuno";
+var isSyncingWorkoutDuel = false;
 
 /* =========================================================
    ESTADO Y GESTIÓN DE DATOS EN LOCALSTORAGE Y SUPABASE
    ========================================================= */
+
+function normalizeDuelState(rawObj) {
+  var base = { yoPts: 0, claraPts: 0, history: [], weeks: {}, updatedAt: 0 };
+  if (!rawObj || typeof rawObj !== "object") return base;
+
+  var weeksClean = {};
+  if (rawObj.weeks && typeof rawObj.weeks === "object") {
+    Object.keys(rawObj.weeks).forEach(function(k) {
+      var w = rawObj.weeks[k];
+      if (w && typeof w === "object") {
+        weeksClean[k] = {
+          key: w.key || k,
+          label: w.label || k,
+          weekNo: Number(w.weekNo) || 0,
+          year: Number(w.year) || new Date().getFullYear(),
+          monthKey: w.monthKey || "general",
+          monthLabel: w.monthLabel || w.monthKey || "General",
+          yoPts: Number(w.yoPts) || 0,
+          claraPts: Number(w.claraPts) || 0,
+          winner: w.winner || "Empate"
+        };
+      }
+    });
+  }
+
+  return {
+    yoPts: Number(rawObj.yoPts) || 0,
+    claraPts: Number(rawObj.claraPts) || 0,
+    history: Array.isArray(rawObj.history) ? rawObj.history : [],
+    weeks: weeksClean,
+    updatedAt: Number(rawObj.updatedAt) || 0
+  };
+}
+
+function mergeDuelStates(stateA, stateB) {
+  var a = normalizeDuelState(stateA);
+  var b = normalizeDuelState(stateB);
+
+  var mergedWeeks = {};
+  var allWeekKeys = Object.keys(a.weeks).concat(Object.keys(b.weeks));
+  for (var i = 0; i < allWeekKeys.length; i++) {
+    var wkKey = allWeekKeys[i];
+    var wa = a.weeks[wkKey];
+    var wb = b.weeks[wkKey];
+    if (wa && wb) {
+      var yPts = Math.max(Number(wa.yoPts) || 0, Number(wb.yoPts) || 0);
+      var cPts = Math.max(Number(wa.claraPts) || 0, Number(wb.claraPts) || 0);
+      mergedWeeks[wkKey] = {
+        key: wa.key || wb.key || wkKey,
+        label: wa.label || wb.label || wkKey,
+        weekNo: wa.weekNo || wb.weekNo || 0,
+        year: wa.year || wb.year || new Date().getFullYear(),
+        monthKey: wa.monthKey || wb.monthKey || "general",
+        monthLabel: wa.monthLabel || wb.monthLabel || "General",
+        yoPts: yPts,
+        claraPts: cPts,
+        winner: computeWeekWinnerLabel(yPts, cPts)
+      };
+    } else if (wa) {
+      mergedWeeks[wkKey] = wa;
+    } else if (wb) {
+      mergedWeeks[wkKey] = wb;
+    }
+  }
+
+  var sumWeeksYo = 0;
+  var sumWeeksClara = 0;
+  Object.keys(mergedWeeks).forEach(function(k) {
+    sumWeeksYo += Number(mergedWeeks[k].yoPts) || 0;
+    sumWeeksClara += Number(mergedWeeks[k].claraPts) || 0;
+  });
+
+  var finalYo = Math.max(a.yoPts, b.yoPts, sumWeeksYo);
+  var finalClara = Math.max(a.claraPts, b.claraPts, sumWeeksClara);
+
+  var seenHist = {};
+  var combinedHist = [];
+  var rawList = (a.history || []).concat(b.history || []);
+  for (var h = 0; h < rawList.length; h++) {
+    var item = rawList[h];
+    if (!item) continue;
+    var sig = (item.who || "") + "|" + (item.action || "") + "|" + (item.pts || 0) + "|" + (item.date || "");
+    if (!seenHist[sig]) {
+      seenHist[sig] = true;
+      combinedHist.push(item);
+    }
+  }
+
+  return {
+    yoPts: finalYo,
+    claraPts: finalClara,
+    history: combinedHist.slice(0, 100),
+    weeks: mergedWeeks,
+    updatedAt: Math.max(a.updatedAt || 0, b.updatedAt || 0, Date.now())
+  };
+}
 
 function loadCheckedExercises() {
   try {
@@ -91,48 +189,59 @@ function loadClaraRoutineVariant() {
   return 1;
 }
 
+function syncWorkoutDuelFromCloud(forceRender) {
+  if (!window.supabaseClient) return;
+  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
+
+  window.supabaseClient
+    .from('app_records')
+    .select('data, updated_at')
+    .eq('household_id', houseId)
+    .eq('record_type', 'workout_duel')
+    .order('updated_at', { ascending: false })
+    .limit(5)
+    .then(function(res) {
+      if (res.error || !Array.isArray(res.data) || res.data.length === 0) return;
+
+      var cloudCombined = normalizeDuelState(null);
+      for (var i = 0; i < res.data.length; i++) {
+        var rowData = res.data[i] ? res.data[i].data : null;
+        if (rowData) {
+          cloudCombined = mergeDuelStates(cloudCombined, rowData);
+        }
+      }
+
+      workoutDuelState = mergeDuelStates(workoutDuelState, cloudCombined);
+      try {
+        localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState));
+      } catch (e) {}
+
+      if (forceRender) {
+        var sec = document.getElementById('seccion-dinamica');
+        if (sec && sec.offsetParent !== null) {
+          renderWorkoutSubmodules(sec);
+        }
+      }
+    })
+    .catch(function(err) {
+      console.warn('Error cargando duelo de la nube:', err);
+    });
+}
+
 function loadWorkoutDuelState() {
-  var defaults = { yoPts: 0, claraPts: 0, history: [], weeks: {} };
+  var localParsed = normalizeDuelState(null);
   try {
     var raw = localStorage.getItem(STORAGE_KEY_WORKOUT_DUEL);
     if (raw) {
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        defaults = {
-          yoPts: Number(parsed.yoPts) || 0,
-          claraPts: Number(parsed.claraPts) || 0,
-          history: Array.isArray(parsed.history) ? parsed.history : [],
-          weeks: (parsed.weeks && typeof parsed.weeks === "object") ? parsed.weeks : {}
-        };
-      }
+      localParsed = normalizeDuelState(JSON.parse(raw));
     }
   } catch (e) {}
 
-  if (window.supabaseClient) {
-    window.supabaseClient
-      .from('app_records')
-      .select('data')
-      .eq('household_id', window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111")
-      .eq('record_type', 'workout_duel')
-      .maybeSingle()
-      .then(function(res) {
-        if (res.data && res.data.data) {
-          workoutDuelState = res.data.data;
-          try {
-            localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState));
-          } catch (e) {}
-          var sec = document.getElementById('seccion-dinamica');
-          if (sec && currentWorkoutSubTab === 'duelo') {
-            renderWorkoutSubmodules(sec);
-          }
-        }
-      })
-      .catch(function(err) {
-        console.warn('Error cargando duelo de la nube:', err);
-      });
-  }
+  setTimeout(function() {
+    syncWorkoutDuelFromCloud(true);
+  }, 50);
 
-  return defaults;
+  return localParsed;
 }
 
 function loadWorkoutProgressLoads() {
@@ -189,32 +298,48 @@ function saveClaraRoutineVariant() {
   try { localStorage.setItem(STORAGE_KEY_CLARA_ROUTINE_VARIANT, String(claraRoutineVariant)); } catch (e) {}
 }
 
-function saveWorkoutDuelState() {
+function saveWorkoutDuelState(skipCloudMerge) {
+  workoutDuelState = normalizeDuelState(workoutDuelState);
+  workoutDuelState.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
 
-  if (!window.supabaseClient) return;
+  if (!window.supabaseClient || isSyncingWorkoutDuel) return;
+  isSyncingWorkoutDuel = true;
+
   var nowIso = new Date().toISOString();
   var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
 
   window.supabaseClient
     .from('app_records')
-    .select('id')
+    .select('id, data')
     .eq('household_id', houseId)
     .eq('record_type', 'workout_duel')
-    .maybeSingle()
+    .order('updated_at', { ascending: false })
+    .limit(1)
     .then(function(existingRes) {
-      if (existingRes.data && existingRes.data.id) {
+      var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
+      var payloadToSave = skipCloudMerge
+        ? workoutDuelState
+        : mergeDuelStates(existingRow && existingRow.data ? existingRow.data : null, workoutDuelState);
+
+      workoutDuelState = payloadToSave;
+      try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
+
+      if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: workoutDuelState, scope: 'shared', updated_at: nowIso })
-          .eq('id', existingRes.data.id);
+          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: workoutDuelState, updated_at: nowIso });
+        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando duelo en Supabase:', err);
+    })
+    .finally(function() {
+      isSyncingWorkoutDuel = false;
     });
 }
 
@@ -1730,13 +1855,13 @@ function deleteDuelHistoryEntry(idx) {
   if (!Array.isArray(workoutDuelState.history)) return;
   if (idx < 0 || idx >= workoutDuelState.history.length) return;
   workoutDuelState.history.splice(idx, 1);
-  saveWorkoutDuelState();
+  saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
 function clearDuelHistoryOnly() {
   workoutDuelState.history = [];
-  saveWorkoutDuelState();
+  saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
@@ -1813,6 +1938,7 @@ function renderWorkoutDuelSection() {
         "</div>" +
       "</div>" +
       "<div style=\"margin-top:0.75rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;\">" +
+        "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"syncWorkoutDuelFromCloud(true)\">🔄 Sincronizar nube</button>" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetWorkoutStreaksOnly()\">🔥 Reiniciar racha</button>" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"clearDuelHistoryOnly()\">🧹 Limpiar historial</button>" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetWorkoutDuel()\">🔄 Reiniciar marcador</button>" +
@@ -1847,11 +1973,11 @@ function awardAutomaticDuelPointsForSession(userKey, statusText, extraStreakBonu
   var bucket = ensureWeekBucketInDuel(wkInfo);
 
   if (userKey === "clara") {
-    workoutDuelState.claraPts += pts;
-    bucket.claraPts += pts;
+    workoutDuelState.claraPts = (Number(workoutDuelState.claraPts) || 0) + pts;
+    bucket.claraPts = (Number(bucket.claraPts) || 0) + pts;
   } else {
-    workoutDuelState.yoPts += pts;
-    bucket.yoPts += pts;
+    workoutDuelState.yoPts = (Number(workoutDuelState.yoPts) || 0) + pts;
+    bucket.yoPts = (Number(bucket.yoPts) || 0) + pts;
   }
   bucket.winner = computeWeekWinnerLabel(bucket.yoPts, bucket.claraPts);
 
@@ -1863,17 +1989,20 @@ function awardAutomaticDuelPointsForSession(userKey, statusText, extraStreakBonu
     pts: pts,
     date: new Date().toLocaleDateString("es-ES")
   });
-  saveWorkoutDuelState();
+  saveWorkoutDuelState(false);
 }
 
 function resetWorkoutDuel() {
-  workoutDuelState = { yoPts: 0, claraPts: 0, history: [], weeks: {} };
-  saveWorkoutDuelState();
+  workoutDuelState = { yoPts: 0, claraPts: 0, history: [], weeks: {}, updatedAt: Date.now() };
+  saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
 function switchWorkoutSubTab(tabKey) {
   currentWorkoutSubTab = tabKey;
+  if (tabKey === "duelo") {
+    syncWorkoutDuelFromCloud(true);
+  }
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
@@ -1893,6 +2022,8 @@ function renderWorkoutSubNavBar(activeKey) {
 function renderWorkoutSubmodules(container) {
   var host = container || document.getElementById('seccion-dinamica');
   if (!host) return;
+
+  syncWorkoutDuelFromCloud(false);
 
   if (currentWorkoutSubTab === "nutricion") {
     host.innerHTML = renderWorkoutSubNavBar("nutricion") + renderNutritionAndMealsSection();
@@ -2240,6 +2371,7 @@ function logWorkoutSession(statusText) {
 
 /* Exposición global de funciones */
 window.renderWorkoutSubmodules = renderWorkoutSubmodules;
+window.syncWorkoutDuelFromCloud = syncWorkoutDuelFromCloud;
 window.switchWorkoutLocation = switchWorkoutLocation;
 window.logWorkoutSession = logWorkoutSession;
 window.toggleExerciseCheck = toggleExerciseCheck;
