@@ -1,15 +1,13 @@
 /* =========================================================
    MÓDULO ENTRENAMIENTO COMPLETO (ALEJANDRA & CLARA)
-- Selección de grupos musculares mediante clics/casillas en ambos perfiles.
-- 80 variaciones por grupo muscular; sin rodillo en Alejandra; Gimnasio/Casa en Clara.
-- Carga/peso usado guardada por ejercicio y registrada en Progresos.
-- 300 pines motivacionales progresivos con desbloqueo automático + clic manual sin salto.
-- Botón para reiniciar racha + marcador del reto.
-- Historial semanal (lunes a domingo) con "Ganó Alejandra" / "Ganó Clara" / "Empate"
-  y resumen mensual con el recuento de semanas.
-- Calculadora de calorías/macros (Mantenimiento, Pérdida de grasa, Subir masa muscular)
-  con datos editables por perfil, autocompletado por alimento+gramos, registro de peso
-  y opciones de borrar/reiniciar en cada apartado.
+   - Catálogo unificado de 6 grupos x 30 ejercicios con enfoque operativo,
+     control postural y protección lumbar / zona operada.
+   - Adaptación automática a tu material en casa (mancuernas, barra, straps,
+     discos y gomas; sin rodillo) cuando entrenas tú.
+   - Botón de variación sin engaños y muñecos anatómicos animados.
+   - Explicaciones claras, cortas y directas cuidando espalda y cinto.
+   - Confirmación si se intenta registrar una 2ª sesión en el mismo día.
+   - Calculadora de calorías/macros, autocompletado, registro de peso y 300 pines.
    ========================================================= */
 
 var STORAGE_KEY_WORKOUT_CHECKED = "fpc_workout_checked_tasks_v2";
@@ -26,13 +24,13 @@ var STORAGE_KEY_NUTRITION_LOG = "fpc_workout_nutrition_log_v1";
 var STORAGE_KEY_BODY_PROFILE_LOG = "fpc_workout_body_profile_v1";
 
 var PINS_TOTAL_COUNT = 300;
-var ROUTINES_PER_GROUP_COUNT = 80;
+var ROUTINES_PER_GROUP_COUNT = 30;
 var WEEKLY_GOAL_SESSIONS = 3;
 var currentWorkoutSubTab = "rutina"; // "rutina" | "nutricion" | "duelo"
 var activeMealSlotFilter = "desayuno";
 
 /* =========================================================
-   ESTADO Y GESTIÓN DE DATOS EN LOCALSTORAGE
+   ESTADO Y GESTIÓN DE DATOS EN LOCALSTORAGE Y SUPABASE
    ========================================================= */
 
 function loadCheckedExercises() {
@@ -94,12 +92,13 @@ function loadClaraRoutineVariant() {
 }
 
 function loadWorkoutDuelState() {
+  var defaults = { yoPts: 0, claraPts: 0, history: [], weeks: {} };
   try {
     var raw = localStorage.getItem(STORAGE_KEY_WORKOUT_DUEL);
     if (raw) {
       var parsed = JSON.parse(raw);
       if (parsed && typeof parsed === "object") {
-        return {
+        defaults = {
           yoPts: Number(parsed.yoPts) || 0,
           claraPts: Number(parsed.claraPts) || 0,
           history: Array.isArray(parsed.history) ? parsed.history : [],
@@ -108,7 +107,32 @@ function loadWorkoutDuelState() {
       }
     }
   } catch (e) {}
-  return { yoPts: 0, claraPts: 0, history: [], weeks: {} };
+
+  if (window.supabaseClient) {
+    window.supabaseClient
+      .from('app_records')
+      .select('data')
+      .eq('household_id', window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111")
+      .eq('record_type', 'workout_duel')
+      .maybeSingle()
+      .then(function(res) {
+        if (res.data && res.data.data) {
+          workoutDuelState = res.data.data;
+          try {
+            localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState));
+          } catch (e) {}
+          var sec = document.getElementById('seccion-dinamica');
+          if (sec && currentWorkoutSubTab === 'duelo') {
+            renderWorkoutSubmodules(sec);
+          }
+        }
+      })
+      .catch(function(err) {
+        console.warn('Error cargando duelo de la nube:', err);
+      });
+  }
+
+  return defaults;
 }
 
 function loadWorkoutProgressLoads() {
@@ -167,10 +191,170 @@ function saveClaraRoutineVariant() {
 
 function saveWorkoutDuelState() {
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
+
+  if (!window.supabaseClient) return;
+  var nowIso = new Date().toISOString();
+  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
+
+  window.supabaseClient
+    .from('app_records')
+    .select('id')
+    .eq('household_id', houseId)
+    .eq('record_type', 'workout_duel')
+    .maybeSingle()
+    .then(function(existingRes) {
+      if (existingRes.data && existingRes.data.id) {
+        return window.supabaseClient
+          .from('app_records')
+          .update({ data: workoutDuelState, scope: 'shared', updated_at: nowIso })
+          .eq('id', existingRes.data.id);
+      }
+      return window.supabaseClient
+        .from('app_records')
+        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: workoutDuelState, updated_at: nowIso });
+    })
+    .catch(function(err) {
+      console.warn('Error guardando duelo en Supabase:', err);
+    });
 }
 
 function saveWorkoutProgressLoads() {
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_PROGRESS_LOADS, JSON.stringify(workoutProgressLoads)); } catch (e) {}
+}
+
+/* =========================================================
+   MUÑECOS ANATÓMICOS ANIMADOS ESTILO LYFTA / ENTRENAMIENTO EN CASA
+   ========================================================= */
+
+function getExerciseVisualAnimationSVG(exType) {
+  var skin = "#e2b49a";
+  var hair = "#334155";
+  var shirt = "#6366f1";
+  var shorts = "#1e293b";
+  var floor = "#475569";
+  var weight = "#fbbf24";
+  var highlight = "#34d399";
+
+  if (exType === "pull") {
+    return '' +
+      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<path d="M 44 58 L 82 40" stroke="' + shirt + '" stroke-width="11" stroke-linecap="round"/>' +
+          '<circle cx="90" cy="32" r="8" fill="' + skin + '"/>' +
+          '<path d="M 84 28 C 86 22, 95 22, 97 29" fill="' + hair + '"/>' +
+          '<path d="M 44 58 L 35 74 L 33 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<path d="M 44 58 L 54 74 L 56 88" stroke="#334155" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+          '<g>' +
+            '<path d="M 78 42 L 64 58 L 58 76" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
+              '<animate attributeName="d" values="M 78 42 L 66 58 L 60 78; M 78 42 L 56 44 L 56 54; M 78 42 L 66 58 L 60 78" dur="1.8s" repeatCount="indefinite"/>' +
+            '</path>' +
+            '<circle cx="58" cy="68" r="6.5" fill="' + weight + '">' +
+              '<animate attributeName="cx" values="60;56;60" dur="1.8s" repeatCount="indefinite"/>' +
+              '<animate attributeName="cy" values="78;54;78" dur="1.8s" repeatCount="indefinite"/>' +
+            '</circle>' +
+          '</g>' +
+          '<path d="M 66 38 L 80 38" stroke="' + highlight + '" stroke-width="2" stroke-dasharray="2 2"/>' +
+        '</svg>' +
+        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
+          '<div style="font-weight:700; color:#a5b4fc;">Gestos de Tracción / Remo</div>' +
+          '<div>Codo hacia atrás y escápulas juntas controlando la bajada.</div>' +
+        '</div>' +
+      '</div>';
+  } else if (exType === "leg") {
+    return '' +
+      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<g>' +
+            '<animateTransform attributeName="transform" type="translate" values="0,0; 0,14; 0,0" dur="2s" repeatCount="indefinite"/>' +
+            '<circle cx="78" cy="18" r="8" fill="' + skin + '"/>' +
+            '<path d="M 72 14 C 75 8, 84 8, 86 15" fill="' + hair + '"/>' +
+            '<rect x="71" y="26" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
+            '<rect x="66" y="31" width="24" height="7" rx="3.5" fill="' + weight + '"/>' +
+          '</g>' +
+          '<path d="M 74 50 L 60 69 L 60 88" stroke="' + shorts + '" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<animate attributeName="d" values="M 74 50 L 68 69 L 68 88; M 74 64 L 54 69 L 56 88; M 74 50 L 68 69 L 68 88" dur="2s" repeatCount="indefinite"/>' +
+          '</path>' +
+          '<path d="M 82 50 L 96 69 L 96 88" stroke="#334155" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<animate attributeName="d" values="M 82 50 L 88 69 L 88 88; M 82 64 L 102 69 L 100 88; M 82 50 L 88 69 L 88 88" dur="2s" repeatCount="indefinite"/>' +
+          '</path>' +
+        '</svg>' +
+        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
+          '<div style="font-weight:700; color:#34d399;">Gestos de Pierna / Bisagra</div>' +
+          '<div>Cadera y rodillas alineadas, bajada firme y subida estable.</div>' +
+        '</div>' +
+      '</div>';
+  } else if (exType === "press") {
+    return '' +
+      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
+          '<circle cx="78" cy="24" r="8" fill="' + skin + '"/>' +
+          '<path d="M 72 20 C 75 14, 84 14, 86 21" fill="' + hair + '"/>' +
+          '<rect x="71" y="32" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
+          '<path d="M 78 56 L 67 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+          '<path d="M 78 56 L 89 88" stroke="#334155" stroke-width="7" stroke-linecap="round"/>' +
+          '<path d="M 71 35 L 56 34 L 56 18" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<animate attributeName="d" values="M 71 35 L 56 42 L 56 36; M 71 35 L 56 24 L 56 12; M 71 35 L 56 42 L 56 36" dur="1.8s" repeatCount="indefinite"/>' +
+          '</path>' +
+          '<path d="M 85 35 L 100 34 L 100 18" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
+            '<animate attributeName="d" values="M 85 35 L 100 42 L 100 36; M 85 35 L 100 24 L 100 12; M 85 35 L 100 42 L 100 36" dur="1.8s" repeatCount="indefinite"/>' +
+          '</path>' +
+          '<circle cx="56" cy="18" r="5.5" fill="' + weight + '">' +
+            '<animate attributeName="cy" values="36;12;36" dur="1.8s" repeatCount="indefinite"/>' +
+          '</circle>' +
+          '<circle cx="100" cy="18" r="5.5" fill="' + weight + '">' +
+            '<animate attributeName="cy" values="36;12;36" dur="1.8s" repeatCount="indefinite"/>' +
+          '</circle>' +
+        '</svg>' +
+        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
+          '<div style="font-weight:700; color:#fbbf24;">Gestos de Empuje / Press</div>' +
+          '<div>Empuje limpio sin arquear zona lumbar ni forzar hombros.</div>' +
+        '</div>' +
+      '</div>';
+  } else if (exType === "core") {
+    return '' +
+      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
+          '<rect x="18" y="78" width="120" height="6" rx="3" fill="' + floor + '"/>' +
+          '<g>' +
+            '<animateTransform attributeName="transform" type="translate" values="0,0; 0,-2.5; 0,0" dur="1.6s" repeatCount="indefinite"/>' +
+            '<circle cx="36" cy="49" r="7.5" fill="' + skin + '"/>' +
+            '<path d="M 30 45 C 32 39, 40 39, 42 46" fill="' + hair + '"/>' +
+            '<path d="M 43 51 L 100 51" stroke="' + shirt + '" stroke-width="10" stroke-linecap="round"/>' +
+            '<path d="M 46 53 L 44 77" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"/>' +
+            '<path d="M 100 51 L 122 77" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+          '</g>' +
+        '</svg>' +
+        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
+          '<div style="font-weight:700; color:#f472b6;">Gestos de Core / Estabilidad</div>' +
+          '<div>Abdomen y glúteos firmes, cadera alineada sin hundirse.</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  return '' +
+    '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
+      '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
+        '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
+        '<circle cx="78" cy="22" r="8" fill="' + skin + '"/>' +
+        '<path d="M 72 18 C 75 12, 84 12, 86 19" fill="' + hair + '"/>' +
+        '<rect x="71" y="30" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
+        '<path d="M 74 54 L 64 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<path d="M 82 54 L 92 88" stroke="#334155" stroke-width="7" stroke-linecap="round"/>' +
+        '<circle cx="50" cy="48" r="5.5" fill="' + weight + '">' +
+          '<animate attributeName="cy" values="52;34;52" dur="1.5s" repeatCount="indefinite"/>' +
+        '</circle>' +
+        '<circle cx="106" cy="48" r="5.5" fill="' + weight + '">' +
+          '<animate attributeName="cy" values="52;34;52" dur="1.5s" repeatCount="indefinite"/>' +
+        '</circle>' +
+      '</svg>' +
+      '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
+        '<div style="font-weight:700; color:#fbbf24;">Control y Ritmo Activo</div>' +
+        '<div>Ejecución limpia, respiración constante y postura segura.</div>' +
+      '</div>' +
+    '</div>';
 }
 
 /* =========================================================
@@ -180,7 +364,7 @@ var MOTIVATIONAL_PIN_THEMES = {
   yo: [
     { title: "Chispa encendida", desc: "Hoy cuentas y sumas. Cada serie en casa construye tu versión más fuerte." },
     { title: "Sin excusas en casa", desc: "No hace falta un gimnasio enorme cuando tienes constancia y cabeza." },
-    { title: "Agarre de acero", desc: "Mancuernas, barra y straps listos: tu fuerza crece aunque nadie mire." },
+    { title: "Agarre de acero", desc: "Mancuernas, barra, discos, gomas y straps listos: tu fuerza crece hoy." },
     { title: "Cabeza fría, pierna firme", desc: "Un paso más hoy es un paso menos hacia tu meta." },
     { title: "Ritmo imparable", desc: "Lo que haces en los días normales es lo que marca la diferencia." },
     { title: "Fuerza que se nota", desc: "Cada repetición limpia es respeto por tu cuerpo y tu proceso." },
@@ -340,7 +524,7 @@ function resetWorkoutStreaksOnly() {
 }
 
 /* =========================================================
-   PERFIL CORPORAL, MANTENIMIENTO, AUTOCOMPLETADO Y PESO
+   PERFIL CORPORAL, MANTENIMIENTO Y NUTRICIÓN
    ========================================================= */
 
 var MEAL_SLOTS = [
@@ -363,7 +547,6 @@ var ACTIVITY_FACTORS = {
   alto: { label: "Actividad alta (6-7 días/sem)", factor: 1.725 }
 };
 
-/* Valores por cada 100 g (o unidad indicada) de alimentos habituales */
 var FOOD_REFERENCE_PER_100G = [
   { keywords: ["manzana"], label: "Manzana", kcal: 52, protein: 0.3, carbs: 13.8, fat: 0.2 },
   { keywords: ["platano", "plátano", "banana"], label: "Plátano", kcal: 89, protein: 1.1, carbs: 22.8, fat: 0.3 },
@@ -398,11 +581,7 @@ var FOOD_REFERENCE_PER_100G = [
 ];
 
 function normalizeSpanishText(str) {
-  return String(str || "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .trim();
+  return String(str || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
 }
 
 function extractGramsValue(gramsInputText, foodNameText) {
@@ -428,9 +607,7 @@ function findFoodReferenceMatch(foodNameText) {
     var entry = FOOD_REFERENCE_PER_100G[i];
     for (var k = 0; k < entry.keywords.length; k++) {
       var kw = normalizeSpanishText(entry.keywords[k]);
-      if (norm.indexOf(kw) !== -1) {
-        return entry;
-      }
+      if (norm.indexOf(kw) !== -1) return entry;
     }
   }
   return null;
@@ -441,7 +618,6 @@ function calculateMifflinMaintenance(weightKg, heightCm, ageYears, activityKey) 
   var h = Math.max(120, Number(heightCm) || 165);
   var a = Math.max(14, Number(ageYears) || 30);
   var actObj = ACTIVITY_FACTORS[activityKey] || ACTIVITY_FACTORS.moderado;
-  // Fórmula Mifflin-St Jeor para mujer (10*kg + 6.25*cm - 5*edad - 161) * factor actividad
   var bmr = (10 * w) + (6.25 * h) - (5 * a) - 161;
   var tdee = Math.round((bmr * actObj.factor) / 10) * 10;
   return Math.max(1100, tdee);
@@ -460,10 +636,7 @@ function loadBodyProfileLog() {
       }
     }
   } catch (e) {}
-  return {
-    yo: defaultBodyProfile("yo"),
-    clara: defaultBodyProfile("clara")
-  };
+  return { yo: defaultBodyProfile("yo"), clara: defaultBodyProfile("clara") };
 }
 
 function defaultBodyProfile(userKey) {
@@ -515,12 +688,7 @@ function defaultDayNutritionRecord(goalMode, maintKcal) {
     goalMode: goalMode || "mantenimiento",
     maintenanceKcal: maintKcal || 2050,
     watchBurnedKcal: 0,
-    meals: {
-      desayuno: [],
-      almuerzo: [],
-      merienda: [],
-      cena: []
-    }
+    meals: { desayuno: [], almuerzo: [], merienda: [], cena: [] }
   };
 }
 
@@ -577,10 +745,7 @@ function getUserTodayNutrition(userKey) {
 
 function computeNutritionTotals(dayRec) {
   var bySlot = { desayuno: 0, almuerzo: 0, merienda: 0, cena: 0 };
-  var totalKcal = 0;
-  var totalProtein = 0;
-  var totalCarbs = 0;
-  var totalFat = 0;
+  var totalKcal = 0, totalProtein = 0, totalCarbs = 0, totalFat = 0;
 
   for (var i = 0; i < MEAL_SLOTS.length; i++) {
     var slotKey = MEAL_SLOTS[i].key;
@@ -601,9 +766,6 @@ function computeNutritionTotals(dayRec) {
   var targetKcal = Math.max(900, baseMaint + modeObj.deltaKcal);
   var watchKcal = Math.max(0, Number(dayRec.watchBurnedKcal) || 0);
 
-  var diffVsTarget = Math.round(totalKcal - targetKcal);
-  var netVsWatch = Math.round(totalKcal - watchKcal);
-
   return {
     bySlot: bySlot,
     totalKcal: Math.round(totalKcal),
@@ -614,8 +776,8 @@ function computeNutritionTotals(dayRec) {
     baseMaint: baseMaint,
     targetKcal: targetKcal,
     watchKcal: watchKcal,
-    diffVsTarget: diffVsTarget,
-    netVsWatch: netVsWatch
+    diffVsTarget: Math.round(totalKcal - targetKcal),
+    netVsWatch: Math.round(totalKcal - watchKcal)
   };
 }
 
@@ -648,9 +810,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
     var aVal = parseInt(aEl.value, 10);
     if (!isNaN(aVal) && aVal >= 14 && aVal <= 105) prof.age = aVal;
   }
-  if (actEl && ACTIVITY_FACTORS[actEl.value]) {
-    prof.activity = actEl.value;
-  }
+  if (actEl && ACTIVITY_FACTORS[actEl.value]) prof.activity = actEl.value;
 
   if (fromManualMaintInput && maintEl) {
     var mManual = parseInt(maintEl.value, 10);
@@ -663,7 +823,6 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
   }
 
   saveBodyProfileLog();
-
   var dayRec = getUserTodayNutrition(currentUser);
   dayRec.maintenanceKcal = getEffectiveMaintenanceForUser(currentUser);
   if (watchEl) {
@@ -671,7 +830,6 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
     dayRec.watchBurnedKcal = (!isNaN(wKcal) && wKcal >= 0) ? wKcal : 0;
   }
   saveNutritionLog();
-
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
@@ -684,7 +842,6 @@ function recalculateAutoMaintenanceNow() {
   var dayRec = getUserTodayNutrition(currentUser);
   dayRec.maintenanceKcal = prof.customMaintenance;
   saveNutritionLog();
-
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
@@ -703,9 +860,7 @@ function autoFillFoodMacrosFromInput() {
   var match = findFoodReferenceMatch(foodText);
 
   if (!match) {
-    if (hintEl) {
-      hintEl.textContent = "Escribe un alimento (ej. manzana, pavo, avena, arroz, huevo...) y gramos: se autocompletará y podrás editarlo.";
-    }
+    if (hintEl) hintEl.textContent = "Escribe un alimento (ej. manzana, pavo, avena, arroz, huevo...) y gramos: se autocompletará y podrás editarlo.";
     return;
   }
 
@@ -750,16 +905,12 @@ function addMealFoodItem() {
   var match = findFoodReferenceMatch(foodName);
   var gramsNum = extractGramsValue(rawGrams, foodName);
 
-  if (isNaN(kcalVal)) {
-    if (match) kcalVal = Math.round(match.kcal * (gramsNum / 100));
-    else kcalVal = 0;
-  }
+  if (isNaN(kcalVal)) kcalVal = match ? Math.round(match.kcal * (gramsNum / 100)) : 0;
   if (isNaN(protVal)) protVal = match ? Math.round(match.protein * (gramsNum / 100) * 10) / 10 : 0;
   if (isNaN(carbsVal)) carbsVal = match ? Math.round(match.carbs * (gramsNum / 100) * 10) / 10 : 0;
   if (isNaN(fatVal)) fatVal = match ? Math.round(match.fat * (gramsNum / 100) * 10) / 10 : 0;
 
   var finalGramsLabel = rawGrams || (match ? (gramsNum + " g") : "");
-
   var dayRec = getUserTodayNutrition(currentUser);
   if (!Array.isArray(dayRec.meals[slotKey])) dayRec.meals[slotKey] = [];
 
@@ -817,10 +968,6 @@ function selectMealSlotFilter(slotKey) {
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
-/* =========================================================
-   REGISTRO DE PESO CORPORAL (CON BORRADO Y REINICIO)
-   ========================================================= */
-
 function addBodyWeightEntry() {
   var wInput = document.getElementById("body-weight-entry-kg");
   var dInput = document.getElementById("body-weight-entry-date");
@@ -847,11 +994,9 @@ function addBodyWeightEntry() {
     prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
   }
   saveBodyProfileLog();
-
   var dayRec = getUserTodayNutrition(currentUser);
   dayRec.maintenanceKcal = getEffectiveMaintenanceForUser(currentUser);
   saveNutritionLog();
-
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
@@ -930,29 +1075,26 @@ function renderNutritionAndMealsSection() {
     }
   }
   var slotItems = dayRec.meals[currentSlotObj.key] || [];
-  var slotItemsHtml = "";
-  if (slotItems.length === 0) {
-    slotItemsHtml = "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Aún no has registrado nada en " + escapeAttr(currentSlotObj.label) + " hoy.</p>";
-  } else {
-    slotItemsHtml = slotItems.map(function(it) {
-      var detailParts = [];
-      if (it.grams) detailParts.push(it.grams);
-      if (it.protein) detailParts.push("P: " + it.protein + "g");
-      if (it.carbs) detailParts.push("HC: " + it.carbs + "g");
-      if (it.fat) detailParts.push("G: " + it.fat + "g");
-      var extraTxt = detailParts.length > 0 ? " (" + detailParts.join(" · ") + ")" : "";
-      return "" +
-        "<div class=\"history-item-card\" style=\"margin-bottom:0.4rem;\">" +
-          "<div class=\"history-item-top\">" +
-            "<span><b>" + escapeAttr(it.name) + "</b><span style=\"font-size:0.72rem; color:var(--text-muted);\">" + escapeAttr(extraTxt) + "</span></span>" +
-            "<span style=\"display:flex; align-items:center; gap:0.5rem;\">" +
-              "<b>" + it.kcal + " kcal</b>" +
-              "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" title=\"Borrar este alimento\" onclick=\"deleteMealFoodItem('" + currentSlotObj.key + "', '" + escapeAttr(it.id) + "')\">✕</button>" +
-            "</span>" +
-          "</div>" +
-        "</div>";
-    }).join("");
-  }
+  var slotItemsHtml = slotItems.length === 0
+    ? "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Aún no has registrado nada en " + escapeAttr(currentSlotObj.label) + " hoy.</p>"
+    : slotItems.map(function(it) {
+        var detailParts = [];
+        if (it.grams) detailParts.push(it.grams);
+        if (it.protein) detailParts.push("P: " + it.protein + "g");
+        if (it.carbs) detailParts.push("HC: " + it.carbs + "g");
+        if (it.fat) detailParts.push("G: " + it.fat + "g");
+        var extraTxt = detailParts.length > 0 ? " (" + detailParts.join(" · ") + ")" : "";
+        return "" +
+          "<div class=\"history-item-card\" style=\"margin-bottom:0.4rem;\">" +
+            "<div class=\"history-item-top\">" +
+              "<span><b>" + escapeAttr(it.name) + "</b><span style=\"font-size:0.72rem; color:var(--text-muted);\">" + escapeAttr(extraTxt) + "</span></span>" +
+              "<span style=\"display:flex; align-items:center; gap:0.5rem;\">" +
+                "<b>" + it.kcal + " kcal</b>" +
+                "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" title=\"Borrar este alimento\" onclick=\"deleteMealFoodItem('" + currentSlotObj.key + "', '" + escapeAttr(it.id) + "')\">✕</button>" +
+              "</span>" +
+            "</div>" +
+          "</div>";
+      }).join("");
 
   var slotSelectOptions = MEAL_SLOTS.map(function(sl) {
     var selAttr = (sl.key === activeMealSlotFilter) ? " selected" : "";
@@ -1022,9 +1164,7 @@ function renderNutritionAndMealsSection() {
         "</div>" +
       "</div>" +
 
-      "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.75rem;\">" +
-        modeButtonsHtml +
-      "</div>" +
+      "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.75rem;\">" + modeButtonsHtml + "</div>" +
 
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.55rem; margin-bottom:0.75rem;\">" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
@@ -1054,9 +1194,7 @@ function renderNutritionAndMealsSection() {
         "Macros del día: <b>P:</b> " + tot.totalProtein + "g · <b>HC:</b> " + tot.totalCarbs + "g · <b>Grasas:</b> " + tot.totalFat + "g" +
       "</div>" +
 
-      "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.45rem; margin-bottom:0.7rem;\">" +
-        mealSummaryCards +
-      "</div>" +
+      "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.45rem; margin-bottom:0.7rem;\">" + mealSummaryCards + "</div>" +
 
       "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.45rem; flex-wrap:wrap;\">" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetTodayMealsAndWatch()\">🧹 Reiniciar comidas y reloj de hoy</button>" +
@@ -1069,9 +1207,7 @@ function renderNutritionAndMealsSection() {
       "<p id=\"nut-autofill-hint\" style=\"font-size:0.72rem; color:var(--text-muted); margin-bottom:0.55rem;\">Escribe un alimento (ej. manzana, pavo, avena, arroz, huevo...) y gramos: se autocompletará y podrás editarlo.</p>" +
 
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.45rem; margin-bottom:0.45rem;\">" +
-        "<select id=\"nut-meal-slot\" class=\"mini-select\" style=\"width:100%; min-width:0; box-sizing:border-box;\" onchange=\"selectMealSlotFilter(this.value)\">" +
-          slotSelectOptions +
-        "</select>" +
+        "<select id=\"nut-meal-slot\" class=\"mini-select\" style=\"width:100%; min-width:0; box-sizing:border-box;\" onchange=\"selectMealSlotFilter(this.value)\">" + slotSelectOptions + "</select>" +
         "<input type=\"text\" id=\"nut-food-grams\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Cantidad (ej. 150 g)\" oninput=\"autoFillFoodMacrosFromInput()\" onchange=\"autoFillFoodMacrosFromInput()\">" +
       "</div>" +
 
@@ -1114,105 +1250,235 @@ function renderNutritionAndMealsSection() {
         (weightHist.length > 0 ? "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"clearBodyWeightHistory()\">🗑️ Borrar historial de peso</button>" : "") +
       "</div>" +
 
-      "<div style=\"margin-top:0.7rem;\">" +
-        weightHistHtml +
-      "</div>" +
+      "<div style=\"margin-top:0.7rem;\">" + weightHistHtml + "</div>" +
     "</div>";
 }
 
 /* =========================================================
-   BANCO AMPLIO DE EJERCICIOS POR GRUPOS MUSCULARES
+   CATÁLOGO UNIFICADO DE 6 GRUPOS x 30 EJERCICIOS
+   CON ADAPTACIÓN AUTOMÁTICA A TU MATERIAL EN CASA (SIN RODILLO)
    ========================================================= */
-var EXERCISE_DATABASE = {
-  yo: {
-    espalda: [
-      { id: "ale_esp_1", name: "Remo Unilateral Apoyado con Mancuerna", tag: "Espalda / Tracción", anim: "🏋️‍♀️ Apoya mano y rodilla en banco. Espalda neutra.", desc: "4 series x 10-12 reps por lado. Control de bajada.", defaultWeight: "10-12 kg" },
-      { id: "ale_esp_2", name: "Peso Muerto Rumano con Barra y Straps", tag: "Cadena Posterior", anim: "🏋️‍♀️ Agarre firme con straps. Bisagra de cadera limpia sin flexionar lumbar.", desc: "4 series x 8-10 reps.", defaultWeight: "25-35 kg" },
-      { id: "ale_esp_3", name: "Remo Inclinado a 45° con Barra y Straps", tag: "Espalda Alta", anim: "🏋️‍♀️ Tracción continua llevando la barra hacia el ombligo.", desc: "4 series x 10 reps.", defaultWeight: "20-25 kg" },
-      { id: "ale_esp_4", name: "Remo Doble en Suelo con Mancuernas", tag: "Tracción Casa", anim: "🧘‍♀️ Posición de flexión o cuadrupedia. Remo alterno tirando al costado.", desc: "3 series x 12 reps.", defaultWeight: "8-10 kg" },
-      { id: "ale_esp_5", name: "Pull-over con Mancuerna en Esterilla", tag: "Dorsal / Expansión", anim: "🧘‍♀️ Tendida supina. Brazo semi-extendido llevando mancuerna atrás.", desc: "3 series x 12 reps.", defaultWeight: "10 kg" },
-      { id: "ale_esp_6", name: "Paseo del Granjero (Farmer Carry) con Mancuernas", tag: "Agarre / Postura", anim: "🚶‍♀️ Camina con postura erguida apretando escápulas y core.", desc: "4 series x 40 segundos.", defaultWeight: "12-14 kg" },
-      { id: "ale_esp_7", name: "Remo al Pecho Tipo Seal en Banco/Silla", tag: "Dorsal aislado", anim: "🏋️‍♀️ Pecho apoyado firmemente. Eleva codos hacia atrás.", desc: "3 series x 12 reps.", defaultWeight: "8-10 kg" },
-      { id: "ale_esp_8", name: "Pájaros con Mancuernas para Deltoides Posterior", tag: "Espalda Alta", anim: "🧘‍♀️ Tronco inclinado adelante. Apertura lateral de codos.", desc: "3 series x 15 reps.", defaultWeight: "4-6 kg" },
-      { id: "ale_esp_9", name: "Remo Renegado Alterno con Mancuernas", tag: "Espalda / Anti-Rotación", anim: "🧘‍♀️ Plancha alta apoyada en mancuernas. Rema sin girar cadera.", desc: "3 series x 8 reps/lado.", defaultWeight: "8-10 kg" },
-      { id: "ale_esp_10", name: "Remo con Barra Agarre Supino y Straps", tag: "Dorsal Inferior", anim: "🏋️‍♀️ Palmas hacia arriba con straps. Tira hacia cadera baja.", desc: "4 series x 10 reps.", defaultWeight: "20-30 kg" }
-    ],
-    piernas: [
-      { id: "ale_pie_1", name: "Sentadilla Goblet con Mancuerna o Disco", tag: "Cuádriceps / Glúteo", anim: "🦵 Peso abrazado al pecho. Bajada profunda y firme.", desc: "4 series x 10-12 reps.", defaultWeight: "12-16 kg" },
-      { id: "ale_pie_2", name: "Zancadas Atrás Alternas con Mancuernas", tag: "Piernas / Estabilidad", anim: "🦵 Paso largo atrás manteniendo torso recto.", desc: "3 series x 10 reps por pierna.", defaultWeight: "8-10 kg" },
-      { id: "ale_pie_3", name: "Hip Thrust / Puente de Glúteo en Suelo con Barra", tag: "Cadena Posterior", anim: "🍑 Escápulas sostenidas o suelo. Empuje potente de cadera.", desc: "4 series x 12 reps.", defaultWeight: "30-40 kg" },
-      { id: "ale_pie_4", name: "Sentadilla Búlgara apoyando Pie Trasero", tag: "Unilateral Piernas", anim: "🦵 Bajada vertical suave sintiendo trabajo en glúteo.", desc: "3 series x 10 reps/pierna.", defaultWeight: "6-8 kg" },
-      { id: "ale_pie_5", name: "Peso Muerto Sumo con Disco Pesado", tag: "Aductores / Glúteos", anim: "🦵 Pies abiertos 45°. Bajada vertical con espalda recta.", desc: "4 series x 10 reps.", defaultWeight: "15-20 kg" }
-    ],
-    pecho: [
-      { id: "ale_pec_1", name: "Floor Press (Press Suelo) con Mancuernas", tag: "Pecho / Tríceps", anim: "🧘‍♀️ Tumbada en esterilla. Extensión vertical hasta bloquear codos.", desc: "4 series x 10-12 reps.", defaultWeight: "10-14 kg" },
-      { id: "ale_pec_2", name: "Press Banca Inclinado con Mancuernas", tag: "Pecho Superior", anim: "🏋️‍♀️ Respaldo elevado. Empuje controlado sin forzar hombros.", desc: "3 series x 10 reps.", defaultWeight: "10-12 kg" },
-      { id: "ale_pec_3", name: "Aperturas en Esterilla con Mancuernas", tag: "Pecho Aislamiento", anim: "🧘‍♀️ Brazos semi-flectados. Apertura lateral amplia.", desc: "3 series x 12-15 reps.", defaultWeight: "6-8 kg" }
-    ],
-    hombros: [
-      { id: "ale_hom_1", name: "Press Militar Sentada con Mancuernas", tag: "Hombros / Empuje", anim: "🏋️‍♀️ Espalda pegada al respaldo. Empuje vertical controlado.", desc: "4 series x 10 reps.", defaultWeight: "8-10 kg" },
-      { id: "ale_hom_2", name: "Elevaciones Laterales Estrictas", tag: "Deltoides Medio", anim: "🧘‍♀️ Subida hasta la altura de los hombros sin balanceo.", desc: "4 series x 12-15 reps.", defaultWeight: "4-6 kg" },
-      { id: "ale_hom_3", name: "Press Arnold con Mancuernas", tag: "Hombros Completo", anim: "🔄 Rotación de muñeca desde agarre supino a prono.", desc: "3 series x 10 reps.", defaultWeight: "7-9 kg" }
-    ],
-    core: [
-      { id: "ale_cor_1", name: "Bird-Dog Cruzado en Esterilla", tag: "Core Profundo", anim: "🧘‍♀️ Cuadrupedia. Extensión de brazo y pierna contraria.", desc: "3 series x 10 reps/lado. Pausa 2 seg.", defaultWeight: "Peso corporal" },
-      { id: "ale_cor_2", name: "Press Pallof con Goma de Resistencia", tag: "Anti-Rotación", anim: "🔄 Tracción lateral de la banda empujando al frente.", desc: "3 series x 12 reps/lado.", defaultWeight: "Banda media" },
-      { id: "ale_cor_3", name: "Plancha Abdominal Isométrica", tag: "Estabilidad Lumbar", anim: "🧘‍♀️ Apoyo en antebrazos y puntas sin hundir cadera.", desc: "3 series x 45 segundos.", defaultWeight: "Peso corporal" }
-    ],
-    crossfit: [
-      { id: "ale_cf_1", name: "AMRAP 15' · Thrusters + Swings + Burpees Casa", tag: "WOD Funcional", anim: "🔥 10 Thrusters + 12 Swings con Mancuerna + 8 Burpees suave x 15 min.", desc: "Máximas rondas en 15 min a ritmo constante.", defaultWeight: "Mancuernas 8 kg" },
-      { id: "ale_cf_2", name: "Circuito HYROX · Zancadas + Push Press + Plancha", tag: "HYROX Express", anim: "🔥 4 Rondas: 20 Zancadas con pesas + 15 Push Press + 1 min Plancha.", desc: "90s descanso entre rondas.", defaultWeight: "Mancuernas 8-10 kg" }
-    ]
-  },
-  clara: {
-    gym: {
-      info: "Enfoque Clara (Gimnasio): Equipamiento completo de gimnasio, poleas, máquinas y pesos libres.",
-      espalda: [
-        { id: "c_gym_esp_1", name: "Jalón al Pecho en Polea Alta", tag: "Espalda / Cinto 12kg", anim: "🛡️ Tracción controlada con agarre ancho hacia el esternón.", desc: "4 series x 10-12 rep.", defaultWeight: "25-30 kg" },
-        { id: "c_gym_esp_2", name: "Remo en Polea Baja Sentada", tag: "Espalda Media", anim: "🏋️‍♀️ Pecho alto, tira hacia el abdomen juntando escápulas.", desc: "4 series x 10-12 rep.", defaultWeight: "25-35 kg" },
-        { id: "c_gym_esp_3", name: "Paseo del Granjero Asimétrico en Sala", tag: "Estabilidad Policial", anim: "🚶‍♀️ Mancuerna pesada en una mano, caminata firme sin inclinarte.", desc: "3 series x 30 seg/lado.", defaultWeight: "14-18 kg" }
-      ],
-      piernas: [
-        { id: "c_gym_pie_1", name: "Extensión de Cuádriceps en Máquina", tag: "Cuádriceps", anim: "🦵 Extensión fluida hasta casi bloquear con control.", desc: "3 series x 12-15 rep.", defaultWeight: "20-30 kg" },
-        { id: "c_gym_pie_2", name: "Prensa Inclinada de Piernas", tag: "Fuerza Tren Inferior", anim: "🦵 Pies al ancho de hombros, bajada controlada.", desc: "4 series x 10-12 rep.", defaultWeight: "60-90 kg" }
-      ],
-      pecho: [
-        { id: "c_gym_pec_1", name: "Empuje en Poleas al Frente / Pecho", tag: "Pecho / Control", anim: "🛡️ Empuje equilibrado con core firme.", desc: "3 series x 12 rep.", defaultWeight: "7.5-10 kg/lado" }
-      ],
-      hombros: [
-        { id: "c_gym_hom_1", name: "Press Hombros en Máquina o Mancuernas", tag: "Hombros", anim: "🏋️‍♀️ Espalda apoyada, empuje vertical sin arquear lumbar.", desc: "4 series x 10-12 rep.", defaultWeight: "10-16 kg" }
-      ],
-      core: [
-        { id: "c_gym_cor_1", name: "Abdomen en Polea Alta hacia Delante", tag: "Core Cinto", anim: "🧘‍♀️ Flexión de tronco usando abdomen sin tirar de brazos.", desc: "3 series x 15 rep.", defaultWeight: "15-25 kg" },
-        { id: "c_gym_cor_2", name: "Plancha Abdominal Isométrica", tag: "Faja Core", anim: "🧘‍♀️ Apoyo en antebrazos sin hundir cadera.", desc: "3 series x 45-60 seg.", defaultWeight: "Peso corporal" }
-      ],
-      funcional: [
-        { id: "c_gym_fun_1", name: "Cinta de Correr · Ritmo Constante / Intervalos", tag: "Cardio / Resistencia", anim: "🏃‍♀️ Carrera o trote controlado manteniendo buena postura.", desc: "15-20 min o 2-3 km.", defaultWeight: "Ritmo propio" }
-      ]
-    },
-    casa: {
-      info: "Enfoque Clara (En Casa): Mancuernas ajustables, gomas elásticas, straps y esterilla.",
-      espalda: [
-        { id: "c_cas_esp_1", name: "Remo con Mancuernas y Straps", tag: "Protección Lumbar", anim: "🏋️‍♀️ Inclinada 45°. Straps para no agotar el agarre.", desc: "4 series x 12 rep.", defaultWeight: "8-12 kg/lado" }
-      ],
-      piernas: [
-        { id: "c_cas_pie_1", name: "Sentadilla Búlgara en Silla o Sofá", tag: "Tren Inferior Potente", anim: "🦵 Pie trasero apoyado, bajada vertical controlada.", desc: "3 series x 10 rep/pierna.", defaultWeight: "6-10 kg" }
-      ],
-      pecho: [
-        { id: "c_cas_pec_1", name: "Floor Press con Mancuernas en Esterilla", tag: "Pecho / Tríceps", anim: "🧘‍♀️ Bajada controlada hasta apoyar codos.", desc: "4 series x 12 rep.", defaultWeight: "8-12 kg" }
-      ],
-      hombros: [
-        { id: "c_cas_hom_1", name: "Press Militar con Mancuernas", tag: "Hombros", anim: "🏋️‍♀️ Empuje vertical controlado sin arquear la espalda.", desc: "4 series x 10-12 rep.", defaultWeight: "7-10 kg" }
-      ],
-      core: [
-        { id: "c_cas_cor_1", name: "Plancha Abdominal en Esterilla", tag: "Faja Core", anim: "🧘‍♀️ Antebrazos apoyados, abdomen activo.", desc: "3 series x 40-60 seg.", defaultWeight: "Peso corporal" }
-      ],
-      funcional: [
-        { id: "c_cas_fun_1", name: "Circuito Casa · Sentadilla + Remo + Plancha", tag: "Acondicionamiento", anim: "🔥 4 rondas completas.", desc: "Descanso de 60s entre rondas.", defaultWeight: "8-10 kg" }
-      ]
-    }
-  }
+
+var UNIFIED_EXERCISE_CATALOG = {
+  espalda: [
+    { name: "Remo sentado en máquina con apoyo al pecho (agarre neutro)", tag: "Espalda / Tracción", exType: "pull", desc: "Inicio: Pecho apoyado, agarre neutro firme.\nEjecución: Tira atrás juntando escápulas y vuelve sin tirones.\nEspalda: Apoyo frontal que descarga zona lumbar.", claraWeight: "25-35 kg", homeName: "Remo con mancuernas y straps (agarre neutro)", homeDesc: "Inicio: Torso inclinado 45° con straps y mancuernas.\nEjecución: Tira hacia costillas juntando escápulas con control.\nEspalda: Columna neutra y abdomen firme sin balanceo.", homeWeight: "10-14 kg/lado" },
+    { name: "Remo sentado en máquina con apoyo al pecho (agarre prono ancho)", tag: "Espalda / Tracción", exType: "pull", desc: "Inicio: Pecho en apoyo, agarre prono ancho.\nEjecución: Abre codos hacia atrás activando espalda alta.\nEspalda: Zona lumbar protegida por el apoyo.", claraWeight: "25-35 kg", homeName: "Remo inclinado a 45° con barra y straps (agarre prono)", homeDesc: "Inicio: Pies ancho de caderas, barra con straps.\nEjecución: Lleva la barra hacia la zona baja del pecho/abdomen.\nEspalda: Espalda recta y mirada neutra al suelo.", homeWeight: "20-30 kg" },
+    { name: "Jalón al pecho en polea alta con barra ancha", tag: "Dorsal / Postura", exType: "pull", desc: "Inicio: Sentada con sujeción en muslos, barra ancha.\nEjecución: Baja la barra hacia la parte alta del pecho.\nEspalda: No te tumbes atrás; mantén pecho abierto.", claraWeight: "25-32 kg", homeName: "Jalón con goma elástica alta o remo alto con banda", homeDesc: "Inicio: Banda fijada en punto alto o puerta.\nEjecución: Tira hacia el pecho/hombros llevando codos abajo.\nEspalda: Abdomen activo sin arquear la lumbar.", homeWeight: "Banda media/fuerte" },
+    { name: "Jalón al pecho en polea alta con agarre estrecho (triángulo)", tag: "Dorsal / Agarre", exType: "pull", desc: "Inicio: Agarre en triángulo en polea alta.\nEjecución: Tira hacia el esternón con codos cerca del cuerpo.\nEspalda: Postura erguida y control en la subida.", claraWeight: "25-35 kg", homeName: "Remo con banda elástica sentado (agarre estrecho)", homeDesc: "Inicio: Sentada en esterilla con banda alrededor de pies o ancla.\nEjecución: Tira del agarre al abdomen apretando escápulas.\nEspalda: Mantén torso erguido sin encorvar.", homeWeight: "Banda fuerte" },
+    { name: "Jalón al pecho supino (palmas hacia ti) en polea", tag: "Dorsal / Bíceps", exType: "pull", desc: "Inicio: Palmas mirando hacia ti en polea alta.\nEjecución: Tira abajo pegando codos a los costados.\nEspalda: Columna estable sin balanceo.", claraWeight: "25-32 kg", homeName: "Remo con barra agarre supino y straps", homeDesc: "Inicio: Agarre supino con straps asegurados.\nEjecución: Tira hacia la zona baja del abdomen controlando.\nEspalda: Mantén tronco firme a 45°.", homeWeight: "20-30 kg" },
+    { name: "Jalón unilateral en polea alta (un brazo a la vez)", tag: "Tracción Unilateral", exType: "pull", desc: "Inicio: Sujeta el agarre con una mano en polea alta.\nEjecución: Tira del codo hacia la cadera del mismo lado.\nEspalda: Evita inclinarte lateralmente.", claraWeight: "12-18 kg", homeName: "Remo unilateral apoyado con mancuerna y strap", homeDesc: "Inicio: Una mano y rodilla apoyadas en banco/silla.\nEjecución: Tira del codo hacia la cadera con control.\nEspalda: Columna neutra sin rotar la cintura.", homeWeight: "10-14 kg" },
+    { name: "Remo invertido bajo mesa o barra baja (piernas flexionadas, casa)", tag: "Tracción Casa", exType: "pull", desc: "Inicio: Cuerpo bajo superficie/barra firme, rodillas dobladas.\nEjecución: Tira del pecho hacia el borde manteniendo cuerpo alineado.\nEspalda: Glúteos y abdomen firmes para no hundir cadera.", claraWeight: "Peso corporal", homeName: "Remo con mancuernas en apoyo inclinado en casa", homeDesc: "Inicio: Inclinada adelante con mancuernas y straps.\nEjecución: Tira de codos atrás apretando escápulas 1 seg.\nEspalda: Espalda neutra sin tirones.", homeWeight: "10-12 kg" },
+    { name: "Remo invertido con piernas estiradas (casa)", tag: "Tracción Progresiva", exType: "pull", desc: "Inicio: Cuerpo recto con talones apoyados.\nEjecución: Sube el pecho hacia el apoyo juntando escápulas.\nEspalda: Mantén línea recta de cabeza a talones.", claraWeight: "Peso corporal", homeName: "Remo Pendlay controlado desde el suelo con barra", homeDesc: "Inicio: Barra en el suelo, espalda neutra y paralela.\nEjecución: Tira hacia el pecho y apoya con control cada rep.\nEspalda: Reajusta postura antes de cada repetición.", homeWeight: "20-28 kg" },
+    { name: "Pull-over en polea alta con cuerda", tag: "Dorsal / Chaleco", exType: "pull", desc: "Inicio: De pie o ligera bisagra, cuerda en polea alta.\nEjecución: Baja la cuerda en arco hasta los muslos con codos firmes.\nEspalda: Abdomen apretado para proteger la lumbar.", claraWeight: "15-22 kg", homeName: "Pull-over con mancuerna o disco en esterilla", homeDesc: "Inicio: Tumbada boca arriba, peso vertical sobre el pecho.\nEjecución: Lleva el peso atrás con codos semi-fijos y vuelve.\nEspalda: Zona lumbar apoyada plana contra el suelo.", homeWeight: "10-14 kg" },
+    { name: "Pull-over en máquina Nautilus", tag: "Dorsal / Expansión", exType: "pull", desc: "Inicio: Espalda y codos ajustados en la máquina.\nEjecución: Empuja hacia abajo con codos guiando el recorrido.\nEspalda: Mantén el cinturón/apoyo bien ajustado.", claraWeight: "20-35 kg", homeName: "Pull-over con banda elástica tumbada o de pie", homeDesc: "Inicio: Banda anclada arriba o sujeta con ambas manos.\nEjecución: Lleva brazos en arco hacia las caderas.\nEspalda: Core firme sin arquear la espalda.", homeWeight: "Banda media/fuerte" },
+    { name: "Face Pulls en polea alta (agarre cuerda)", tag: "Postura / Escápulas", exType: "pull", desc: "Inicio: Cuerda a altura de pecho/ojos.\nEjecución: Tira hacia los ojos separando y rotando manos atrás.\nEspalda: Junta escápulas sin arquear zona lumbar.", claraWeight: "12-20 kg", homeName: "Face Pulls con banda elástica en casa", homeDesc: "Inicio: Banda fijada a altura de pecho/ojos.\nEjecución: Tira hacia la cara abriendo manos hacia atrás.\nEspalda: Abdomen activo, sin tirar con el cuello.", homeWeight: "Banda ligera/media" },
+    { name: "Face Pulls con banda elástica anclada a puerta (casa)", tag: "Postura / Escápulas", exType: "pull", desc: "Inicio: Banda anclada firme en puerta.\nEjecución: Tira hacia la altura de la cara separando extremos.\nEspalda: Mantén costillas abajo y postura estable.", claraWeight: "Banda media", homeName: "Pájaros inclinada con mancuernas ligeras (deltoides posterior)", homeDesc: "Inicio: Inclinada adelante con mancuernas a los lados.\nEjecución: Abre brazos hacia los lados guiando con codos.\nEspalda: Espalda plana sin balancear el torso.", homeWeight: "4-6 kg" },
+    { name: "Remo a un brazo apoyando mano y rodilla en banco (mancuerna/garrafa)", tag: "Espalda Unilateral", exType: "pull", desc: "Inicio: Mano y rodilla apoyadas, peso colgando.\nEjecución: Tira del codo hacia la cadera con control.\nEspalda: Columna neutra sin rotar la cintura.", claraWeight: "10-16 kg", homeName: "Remo a un brazo apoyando mano en banco/silla con mancuerna", homeDesc: "Inicio: Apoyo firme de mano y pie retrasado.\nEjecución: Lleva la mancuerna hacia la cadera sin girar hombro.\nEspalda: Zona lumbar estable y neutra.", homeWeight: "10-14 kg" },
+    { name: "Remo Seal (acostado boca abajo en banco elevado con mancuernas)", tag: "Espalda Sin Lumbar", exType: "pull", desc: "Inicio: Pecho y abdomen apoyados en banco elevado.\nEjecución: Tira de las mancuernas hacia las costillas.\nEspalda: Descarga total de la zona lumbar.", claraWeight: "10-14 kg/lado", homeName: "Remo al pecho apoyada sobre respaldo inclinado/silla", homeDesc: "Inicio: Pecho apoyado en respaldo firme.\nEjecución: Sube codos hacia atrás apretando escápulas.\nEspalda: Sin impulso ni carga lumbar.", homeWeight: "8-12 kg" },
+    { name: "Remo en polea baja sentado manteniendo pecho erguido (sin balanceo)", tag: "Espalda Media", exType: "pull", desc: "Inicio: Sentada con ligera flexión de rodillas.\nEjecución: Tira al abdomen manteniendo torso firme.\nEspalda: Evita inclinarte adelante y atrás.", claraWeight: "25-35 kg", homeName: "Remo con barra o mancuernas de pie (sin balanceo)", homeDesc: "Inicio: Ligera inclinación del tronco, abdomen firme.\nEjecución: Tira hacia el ombligo controlando la bajada.\nEspalda: Espalda bloqueada en posición neutra.", homeWeight: "20-28 kg" },
+    { name: "Remo con banda elástica sentado en el suelo con piernas estiradas (casa)", tag: "Tracción / Postura", exType: "pull", desc: "Inicio: Sentada con piernas extendidas y banda en pies.\nEjecución: Tira atrás juntando escápulas.\nEspalda: Crece con la coronilla sin redondear hombros.", claraWeight: "Banda media", homeName: "Remo con banda elástica o mancuernas sentado en silla", homeDesc: "Inicio: Sentada al borde de una silla con espalda recta.\nEjecución: Tira hacia atrás llevando codos a costillas.\nEspalda: Postura estable sin encorvar.", homeWeight: "Banda / 8-10 kg" },
+    { name: "Remo en posición de plancha alta alternando brazos / Renegade Row ligero (casa)", tag: "Espalda / Anti-Rotación", exType: "pull", desc: "Inicio: Plancha alta con apoyo firme y pies separados.\nEjecución: Alterna tirar de un brazo al costado sin girar cadera.\nEspalda: Cadera paralela al suelo y core apretado.", claraWeight: "6-10 kg", homeName: "Remo alterno en cuadrupedia / plancha con mancuernas", homeDesc: "Inicio: Apoyo firme de manos sobre mancuernas o suelo.\nEjecución: Rema con un brazo sin que rote la pelvis.\nEspalda: Zona lumbar firme y sin hundirse.", homeWeight: "8-10 kg" },
+    { name: "Dominadas asistidas en máquina (Gravitron)", tag: "Tracción Vertical", exType: "pull", desc: "Inicio: Apoyo en plataforma con contrapeso ajustado.\nEjecución: Tira arriba llevando el pecho hacia el agarre.\nEspalda: Baja lento manteniendo escápulas controladas.", claraWeight: "Contrapeso -25 kg", homeName: "Retracción escapular y jalón con banda elástica alta", homeDesc: "Inicio: Banda fijada en punto alto, brazos extendidos.\nEjecución: Baja hombros y tira hacia el pecho con control.\nEspalda: Sin arquear la columna.", homeWeight: "Banda fuerte" },
+    { name: "Dominadas excéntricas (solo bajada lenta desde silla, casa)", tag: "Control Excéntrico", exType: "pull", desc: "Inicio: Arriba con ayuda de apoyo/silla.\nEjecución: Baja en 3-5 segundos controlando toda la caída.\nEspalda: Mantén tensión en espalda y abdomen.", claraWeight: "Peso corporal", homeName: "Remo excéntrico lento con barra o mancuernas (3-4 seg)", homeDesc: "Inicio: Barra o mancuernas arriba tras el tirón.\nEjecución: Baja el peso en 3-4 segundos frenando el movimiento.\nEspalda: Espalda neutra en toda la bajada.", homeWeight: "20-25 kg" },
+    { name: "Dominadas australianas con toalla enganchada en puerta (casa)", tag: "Tracción Horizontal", exType: "pull", desc: "Inicio: Sujeción firme con pies adelantados.\nEjecución: Tira del pecho hacia las manos manteniendo cuerpo recto.\nEspalda: Glúteos y abdomen firmes.", claraWeight: "Peso corporal", homeName: "Remo con mancuernas y straps (agarre neutro cerrado)", homeDesc: "Inicio: Inclinada 45° con straps y mancuernas.\nEjecución: Tira hacia la cadera con codos pegados.\nEspalda: Columna neutra sin balanceo.", homeWeight: "10-14 kg" },
+    { name: "Encogimientos de trapecio en máquina de pecho/hombros sentada", tag: "Trapecio / Chaleco", exType: "pull", desc: "Inicio: Sentada erguida sujetando asas.\nEjecución: Sube hombros hacia orejas sin doblar codos.\nEspalda: Espalda apoyada y estable.", claraWeight: "20-35 kg", homeName: "Encogimientos de trapecio con barra y straps", homeDesc: "Inicio: De pie con barra al frente y straps puestos.\nEjecución: Eleva hombros hacia las orejas con brazos rectos.\nEspalda: Tronco erguido sin inclinarse.", homeWeight: "30-40 kg" },
+    { name: "Encogimientos de trapecio con mancuernas sentado en banco (casa)", tag: "Trapecio / Cuello", exType: "pull", desc: "Inicio: Sentada con mancuernas a los lados.\nEjecución: Sube hombros y pausa 1 segundo arriba.\nEspalda: Postura recta sin sacar pecho en exceso.", claraWeight: "10-14 kg/lado", homeName: "Encogimientos con mancuernas de pie con pausa", homeDesc: "Inicio: Mancuernas a los lados, pies ancho de cadera.\nEjecución: Sube hombros y aguanta 1 segundo arriba.\nEspalda: Abdomen firme y hombros relajados al bajar.", homeWeight: "12-16 kg/lado" },
+    { name: "Deslizamientos de pared / Wall Slides para escapulas (casa)", tag: "Movilidad Escapular", exType: "pull", desc: "Inicio: Espalda, glúteos y cabeza cerca de la pared, antebrazos en ella.\nEjecución: Desliza brazos hacia arriba sin despegar zona lumbar.\nEspalda: Mantén lumbar pegada o neutra sin arquear.", claraWeight: "Peso corporal", homeName: "Deslizamientos en pared con banda en muñecas (casa)", homeDesc: "Inicio: Antebrazos en pared con banda elástica.\nEjecución: Sube y baja manteniendo ligera tensión lateral.\nEspalda: Costillas abajo y zona lumbar estable.", homeWeight: "Banda ligera" },
+    { name: "Retracción escapular colgado de barra / Scapular Pull-ups (casa)", tag: "Estabilidad Escapular", exType: "pull", desc: "Inicio: Brazos extendidos con apoyo/agarre.\nEjecución: Lleva hombros abajo y atrás sin doblar codos.\nEspalda: Sin balanceos bruscos.", claraWeight: "Peso corporal", homeName: "Retracción escapular con banda elástica o mancuernas ligeras", homeDesc: "Inicio: Inclinada ligera o de pie con banda/pesas ligeras.\nEjecución: Junta escápulas atrás y abajo con brazos firmes.\nEspalda: Sin encoger el cuello.", homeWeight: "Banda / 4-6 kg" },
+    { name: "Remo alto en polea con cuerda hacia el cuello (sentado o de rodillas)", tag: "Espalda Alta / Hombro", exType: "pull", desc: "Inicio: Polea ajustada, cuerda sujeta con ambas manos.\nEjecución: Tira hacia el cuello/barbilla abriendo codos.\nEspalda: Core firme para no arquear la espalda.", claraWeight: "15-22 kg", homeName: "Remo al mentón / alto con mancuernas o barra", homeDesc: "Inicio: Peso frente a los muslos, pies al ancho de cadera.\nEjecución: Sube el peso guiando con los codos hacia fuera.\nEspalda: Tronco recto sin balanceos.", homeWeight: "8-12 kg" },
+    { name: "Pulldown con brazos rectos en polea con barra", tag: "Dorsal Aislamiento", exType: "pull", desc: "Inicio: De pie con ligera bisagra, barra en polea alta.\nEjecución: Lleva la barra hacia los muslos con codos casi rectos.\nEspalda: Abdomen apretado y espalda neutra.", claraWeight: "15-25 kg", homeName: "Pulldown con brazos rectos con banda elástica alta", homeDesc: "Inicio: Banda fijada en punto alto, ligera bisagra de cadera.\nEjecución: Baja la banda hacia los muslos manteniendo brazos firmes.\nEspalda: Zona lumbar neutra sin redondear.", homeWeight: "Banda media/fuerte" },
+    { name: "Pulldown con brazos rectos usando banda elástica alta (casa)", tag: "Dorsal Casa", exType: "pull", desc: "Inicio: Banda anclada arriba, brazos extendidos al frente.\nEjecución: Tira hacia abajo hasta los muslos sintiendo dorsal.\nEspalda: Mantén la cadera estable.", claraWeight: "Banda media", homeName: "Pull-over con mancuerna en suelo con control de dorsal", homeDesc: "Inicio: Tumbada en esterilla con mancuerna arriba.\nEjecución: Lleva atrás y vuelve con foco en el dorsal.\nEspalda: Lumbar pegada al suelo.", homeWeight: "10 kg" },
+    { name: "Elevaciones en 'Y' boca abajo en el suelo / Prone Y-Raises (casa)", tag: "Trapecio Inferior", exType: "pull", desc: "Inicio: Boca abajo en esterilla, pulgares hacia arriba.\nEjecución: Eleva brazos formando una 'Y' sin forzar cuello.\nEspalda: Baja la cabeza y evita arquear la zona lumbar.", claraWeight: "Peso corporal / 1-2 kg", homeName: "Elevaciones en 'Y' en esterilla con discos o mancuernas ligeras", homeDesc: "Inicio: Boca abajo en esterilla con carga muy ligera.\nEjecución: Eleva brazos en diagonal hacia delante con pausa.\nEspalda: Glúteos suaves y lumbar sin forzar.", homeWeight: "1-3 kg" },
+    { name: "Elevaciones en 'W' boca abajo en el suelo / Prone W-Raises (casa)", tag: "Manguito / Postura", exType: "pull", desc: "Inicio: Boca abajo, codos flexionados en forma de 'W'.\nEjecución: Despega codos y antebrazos juntando escápulas.\nEspalda: Movimiento controlado sin tirones.", claraWeight: "Peso corporal", homeName: "Elevaciones en 'W' en esterilla con control escapular", homeDesc: "Inicio: Boca abajo sobre esterilla, codos a los lados.\nEjecución: Rota y junta escápulas apretando 1 segundo.\nEspalda: Sin arquear ni forzar cuello.", homeWeight: "Peso corporal / 2 kg" },
+    { name: "Curl de bíceps en banco Scott en máquina (asistencia de tracción/agarre)", tag: "Bíceps / Agarre", exType: "pull", desc: "Inicio: Brazos apoyados en el atril Scott.\nEjecución: Flexiona codos sin despegar los brazos del apoyo.\nEspalda: Espalda estable y sin balanceos.", claraWeight: "15-25 kg", homeName: "Curl de bíceps con barra o mancuernas y straps si toca", homeDesc: "Inicio: De pie o sentada con codos cerca del cuerpo.\nEjecución: Sube el peso y baja lento en 3 segundos.\nEspalda: Tronco firme sin impulsarte.", homeWeight: "10-16 kg" }
+  ],
+  pecho: [
+    { name: "Press de pecho sentado en máquina convergente", tag: "Pecho / Empuje", exType: "press", desc: "Inicio: Asiento ajustado a altura de pecho.\nEjecución: Empuja al frente y vuelve controlando el peso.\nEspalda: Espalda apoyada en el respaldo.", claraWeight: "20-35 kg", homeName: "Floor Press con mancuernas en esterilla (agarre neutro)", homeDesc: "Inicio: Tumbada en esterilla, codos a 45° del torso.\nEjecución: Empuja las mancuernas arriba y baja hasta tocar codos.\nEspalda: Zona lumbar apoyada plana en el suelo.", homeWeight: "10-14 kg" },
+    { name: "Press de pecho sentado en máquina horizontal estándar", tag: "Pecho / Estabilidad", exType: "press", desc: "Inicio: Manos a altura del pecho.\nEjecución: Empuja hasta extender sin bloquear brusco.\nEspalda: Escápulas estables en el respaldo.", claraWeight: "20-35 kg", homeName: "Floor Press con barra en suelo (agarre medio)", homeDesc: "Inicio: Tumbada en esterilla con barra sobre el pecho.\nEjecución: Empuja arriba y baja hasta apoyar tríceps en suelo.\nEspalda: Lumbar neutra sin despegarse.", homeWeight: "20-30 kg" },
+    { name: "Press inclinado sentado en máquina", tag: "Pecho Superior", exType: "press", desc: "Inicio: Respaldo inclinado, asas a altura de clavícula/pecho alto.\nEjecución: Empuja hacia arriba y adelante con control.\nEspalda: Apoyo firme sin arquear lumbar.", claraWeight: "15-30 kg", homeName: "Press inclinado con mancuernas (apoyo inclinado en casa)", homeDesc: "Inicio: Respaldo inclinado 30-45° con mancuernas.\nEjecución: Empuja hacia arriba controlando la bajada.\nEspalda: Escápulas firmes contra el respaldo.", homeWeight: "10-12 kg" },
+    { name: "Press declinado sentado en máquina", tag: "Pecho Inferior", exType: "press", desc: "Inicio: Asiento y agarres ajustados.\nEjecución: Empuja al frente/abajo manteniendo postura.\nEspalda: Espalda bien apoyada.", claraWeight: "20-35 kg", homeName: "Floor Press con cadera elevada o apertura en esterilla", homeDesc: "Inicio: Tumbada en esterilla con pesas a los lados.\nEjecución: Empuja y junta suavemente arriba sin chocar.\nEspalda: Zona lumbar pegada al suelo.", homeWeight: "10-14 kg" },
+    { name: "Aperturas en máquina Peck-Deck", tag: "Pecho Aislamiento", exType: "press", desc: "Inicio: Codos o almohadillas a altura del pecho.\nEjecución: Junta al frente sintiendo el pectoral.\nEspalda: Mantén torso estable sin despegar hombros.", claraWeight: "15-25 kg", homeName: "Aperturas en esterilla con mancuernas (Floor Flyes)", homeDesc: "Inicio: Tumbada en suelo con mancuernas arriba.\nEjecución: Abre brazos con codos semi-doblados y vuelve.\nEspalda: Controla el recorrido sin forzar hombros.", homeWeight: "6-8 kg" },
+    { name: "Cruce de poleas a la altura del pecho (un pie adelante para estabilidad)", tag: "Pecho / Control", exType: "press", desc: "Inicio: Un pie adelante, poleas a media altura.\nEjecución: Lleva las manos al frente juntando con control.\nEspalda: Core firme para mantener el equilibrio.", claraWeight: "7.5-12.5 kg/lado", homeName: "Press de pecho con banda elástica de pie (un pie adelante)", homeDesc: "Inicio: Banda fijada detrás a altura de pecho.\nEjecución: Empuja al frente extendiendo brazos con control.\nEspalda: Abdomen apretado sin inclinar el tronco.", homeWeight: "Banda media/fuerte" },
+    { name: "Cruce de poleas de abajo hacia arriba (pecho superior)", tag: "Pecho Superior / Polea", exType: "press", desc: "Inicio: Poleas bajas, paso adelante.\nEjecución: Sube en arco hacia el frente del pecho.\nEspalda: Evita arquear zona lumbar al subir.", claraWeight: "7.5-10 kg/lado", homeName: "Press en diagonal ascendente con mancuernas en esterilla", homeDesc: "Inicio: Tumbada o semi-incorporada con mancuernas.\nEjecución: Empuja en ligera diagonal hacia arriba.\nEspalda: Columna estable y protegida.", homeWeight: "8-12 kg" },
+    { name: "Cruce de poleas de arriba hacia abajo (pecho inferior)", tag: "Pecho Inferior / Polea", exType: "press", desc: "Inicio: Poleas altas, ligera inclinación del torso.\nEjecución: Lleva las manos hacia abajo y al centro.\nEspalda: Mantén la espalda neutra.", claraWeight: "10-15 kg/lado", homeName: "Pull-over / empuje controlado en esterilla con mancuerna", homeDesc: "Inicio: Tumbada en esterilla sujetando mancuerna.\nEjecución: Empuja y lleva hacia el pecho con control.\nEspalda: Lumbar pegada al suelo.", homeWeight: "10 kg" },
+    { name: "Press de pecho unilateral en polea de pie (simulación de contención)", tag: "Contención / Estabilidad", exType: "press", desc: "Inicio: De pie con polea a altura del pecho, un brazo.\nEjecución: Empuja al frente resistiendo la rotación del cuerpo.\nEspalda: Core bloqueado sin girar caderas.", claraWeight: "7.5-12.5 kg", homeName: "Floor Press unilateral con mancuerna en esterilla", homeDesc: "Inicio: Tumbada en esterilla con una mancuerna.\nEjecución: Empuja verticalmente manteniendo torso estable.\nEspalda: Lumbar plana contra la esterilla.", homeWeight: "8-12 kg" },
+    { name: "Flexiones de brazos tradicionales / Push-ups (casa)", tag: "Empuje Corporal", exType: "press", desc: "Inicio: Manos bajo hombros, cuerpo en línea recta.\nEjecución: Baja el pecho y empuja arriba manteniendo bloque.\nEspalda: No dejes caer la cadera ni arquear lumbar.", claraWeight: "Peso corporal", homeName: "Flexiones inclinadas con manos en superficie firme (casa)", homeDesc: "Inicio: Manos en borde firme y cuerpo en plancha.\nEjecución: Baja el pecho hacia el borde y empuja arriba.\nEspalda: Cuerpo alineado sin que caiga la cadera.", homeWeight: "Peso corporal" },
+    { name: "Flexiones inclinadas con manos apoyadas en mesa o banco (casa)", tag: "Empuje Adaptado", exType: "press", desc: "Inicio: Manos apoyadas en superficie estable.\nEjecución: Baja controlado y empuja manteniendo línea.\nEspalda: Sin hundir cadera ni forzar hombros.", claraWeight: "Peso corporal", homeName: "Flexiones inclinadas controladas con pausa abajo", homeDesc: "Inicio: Manos en apoyo elevado, cuerpo recto.\nEjecución: Pausa 1 segundo abajo y empuja fuerte.\nEspalda: Abdomen apretado todo el recorrido.", homeWeight: "Peso corporal" },
+    { name: "Flexiones declinadas con pies en escalón bajo (casa)", tag: "Pecho Superior Casa", exType: "press", desc: "Inicio: Pies en escalón bajo, manos en el suelo.\nEjecución: Baja con control y empuja arriba.\nEspalda: Mantén el core firme para no arquear.", claraWeight: "Peso corporal", homeName: "Press inclinado con mancuernas en esterilla/apoyo", homeDesc: "Inicio: Tronco ligeramente elevado con mancuernas.\nEjecución: Empuja hacia arriba con control.\nEspalda: Espalda protegida y estable.", homeWeight: "8-12 kg" },
+    { name: "Flexiones con agarre cerrado / Diamante (casa)", tag: "Tríceps / Pecho", exType: "press", desc: "Inicio: Manos juntas bajo el pecho.\nEjecución: Baja manteniendo codos cerca del cuerpo.\nEspalda: Cuerpo recto sin dejar caer cadera.", claraWeight: "Peso corporal", homeName: "Press con agarre neutro cerrado en esterilla (mancuernas)", homeDesc: "Inicio: Mancuernas con palmas enfrentadas en esterilla.\nEjecución: Empuja arriba pegando codos al costado.\nEspalda: Lumbar pegada al suelo.", homeWeight: "10-12 kg" },
+    { name: "Flexiones con agarre ancho (casa)", tag: "Pecho / Empuje", exType: "press", desc: "Inicio: Manos más abiertas que los hombros.\nEjecución: Baja controlado y empuja arriba.\nEspalda: Mantén cadera alineada sin hundirse.", claraWeight: "Peso corporal", homeName: "Aperturas con banda elástica detrás de la espalda (casa)", homeDesc: "Inicio: Banda pasada por la espalda, manos al frente.\nEjecución: Abre y junta al frente controlando el retorno.\nEspalda: Postura erguida y estable.", homeWeight: "Banda media" },
+    { name: "Flexiones excéntricas (bajada en 4 segundos, casa)", tag: "Control Excéntrico", exType: "press", desc: "Inicio: Posición de flexión en suelo o apoyo.\nEjecución: Baja en 4 segundos y sube firme.\nEspalda: Core apretado para no perder la línea.", claraWeight: "Peso corporal", homeName: "Floor Press con bajada lenta en 3-4 seg con mancuernas", homeDesc: "Inicio: Mancuernas arriba sobre el pecho.\nEjecución: Baja en 3-4 segundos hasta tocar codos.\nEspalda: Zona lumbar apoyada plana.", homeWeight: "10-14 kg" },
+    { name: "Flexiones con pausa de 2 segundos abajo (casa)", tag: "Fuerza Isométrica", exType: "press", desc: "Inicio: Baja hasta la posición inferior.\nEjecución: Aguanta 2 segundos sin tocar el suelo y sube.\nEspalda: Sin perder tensión abdominal.", claraWeight: "Peso corporal", homeName: "Floor Press con pausa de 2 seg arriba o abajo", homeDesc: "Inicio: Mancuernas o barra en esterilla.\nEjecución: Pausa 2 segundos sin rebote y empuja.\nEspalda: Columna neutra y estable.", homeWeight: "10-14 kg" },
+    { name: "Flexiones con banda elástica cruzada por la espalda (casa)", tag: "Resistencia Variable", exType: "press", desc: "Inicio: Banda cruzada por la espalda y sujeta en manos.\nEjecución: Empuja arriba venciendo la tensión de la goma.\nEspalda: Mantén cadera firme sin arquear.", claraWeight: "Banda media", homeName: "Press con banda elástica o mancuernas con ritmo continuo", homeDesc: "Inicio: Posición estable con mancuernas o banda.\nEjecución: Empuja a ritmo constante sin bloquear brusco.\nEspalda: Core firme protegiendo lumbar.", homeWeight: "10-12 kg / Banda" },
+    { name: "Flexiones escapulares / Scapular Push-ups (casa)", tag: "Estabilidad Escapular", exType: "press", desc: "Inicio: Plancha alta con brazos extendidos.\nEjecución: Junta y separa escápulas sin doblar codos.\nEspalda: Cadera quieta y abdomen firme.", claraWeight: "Peso corporal", homeName: "Retracción y protracción escapular en cuadrupedia/apoyo", homeDesc: "Inicio: Apoyo de manos firmes, codos estirados.\nEjecución: Mueve solo las escápulas con control.\nEspalda: Zona lumbar neutra sin hundirse.", homeWeight: "Peso corporal" },
+    { name: "Flexiones con deslizamiento de una mano / Archer Push-ups asistidas (casa)", tag: "Empuje Unilateral", exType: "press", desc: "Inicio: Manos separadas, desliza una hacia el lado.\nEjecución: Carga un poco más un lado y vuelve al centro.\nEspalda: Mantén la pelvis nivelada.", claraWeight: "Peso corporal", homeName: "Floor Press alterno con mancuernas en esterilla", homeDesc: "Inicio: Una mancuerna arriba y otra abajo en esterilla.\nEjecución: Alterna el empuje manteniendo tensión.\nEspalda: Lumbar pegada al suelo.", homeWeight: "8-12 kg" },
+    { name: "Press de pecho en el suelo con mancuernas / Floor Press (casa)", tag: "Pecho Sin Lumbar", exType: "press", desc: "Inicio: Tumbada en suelo, rodillas flexionadas.\nEjecución: Empuja verticalmente y baja hasta apoyar codos.\nEspalda: Zona lumbar protegida en el suelo.", claraWeight: "8-14 kg/lado", homeName: "Floor Press con mancuernas en esterilla", homeDesc: "Inicio: Tumbada en esterilla, codos a 45°.\nEjecución: Empuja arriba y baja controlado al suelo.\nEspalda: Lumbar neutra y apoyada.", homeWeight: "10-14 kg" },
+    { name: "Press de pecho en el suelo unilateral con mancuerna o garrafa (casa)", tag: "Empuje / Core", exType: "press", desc: "Inicio: Tumbada en suelo con peso en una mano.\nEjecución: Empuja arriba sin que rote el torso.\nEspalda: Abdomen apretado y lumbar estable.", claraWeight: "8-12 kg", homeName: "Floor Press unilateral con mancuerna o disco", homeDesc: "Inicio: Tumbada en esterilla con un peso.\nEjecución: Empuja de forma vertical y controlada.\nEspalda: Sin girar la cadera ni arquear.", homeWeight: "8-12 kg" },
+    { name: "Press Svend de pie apretando dos discos o un libro grueso (casa)", tag: "Aducción Pectoral", exType: "press", desc: "Inicio: De pie apretando dos discos/pesos frente al pecho.\nEjecución: Empuja al frente sin dejar de apretar hacia dentro.\nEspalda: Torso erguido y core firme.", claraWeight: "5-10 kg", homeName: "Press Svend apretando dos discos o mancuernas al pecho", homeDesc: "Inicio: Dos discos o mancuernas presionados entre manos.\nEjecución: Empuja al frente manteniendo presión constante.\nEspalda: Espalda recta sin arquear.", homeWeight: "5-10 kg" },
+    { name: "Aperturas en el suelo con mancuernas / Floor Flyes (casa)", tag: "Pectoral / Control", exType: "press", desc: "Inicio: Tumbada en suelo con mancuernas arriba.\nEjecución: Abre brazos hasta rozar suelo con codos.\nEspalda: Evita tirones en hombro y lumbar.", claraWeight: "6-10 kg/lado", homeName: "Aperturas en esterilla con mancuernas", homeDesc: "Inicio: Tumbada en esterilla con pesas arriba.\nEjecución: Abre lateralmente con ligera flexión de codo.\nEspalda: Zona lumbar apoyada.", homeWeight: "6-8 kg" },
+    { name: "Aperturas con banda elástica anclada detrás de la espalda (casa)", tag: "Pectoral / Goma", exType: "press", desc: "Inicio: Banda fijada detrás, manos al frente.\nEjecución: Junta las manos al frente controlando la vuelta.\nEspalda: Mantén costillas abajo y postura estable.", claraWeight: "Banda media", homeName: "Aperturas con banda elástica o press con goma", homeDesc: "Inicio: Banda anclada a altura de pecho.\nEjecución: Lleva brazos al frente apretando pectoral.\nEspalda: Abdomen firme y postura recta.", homeWeight: "Banda media" },
+    { name: "Press de pecho con banda elástica de pie (casa)", tag: "Empuje Funcional", exType: "press", desc: "Inicio: Banda detrás, un pie adelantado.\nEjecución: Empuja al frente y vuelve despacio.\nEspalda: Core firme sin balanceo.", claraWeight: "Banda media/fuerte", homeName: "Press de pecho con banda elástica de pie", homeDesc: "Inicio: Banda fijada detrás, posición firme.\nEjecución: Empuja al frente con control.\nEspalda: Espalda neutra sin arquear.", homeWeight: "Banda media/fuerte" },
+    { name: "Fondos en máquina sentada (Dip Machine)", tag: "Pecho / Tríceps", exType: "press", desc: "Inicio: Asiento y agarres ajustados.\nEjecución: Empuja hacia abajo extendiendo codos sin bloquear.\nEspalda: Espalda apoyada y estable.", claraWeight: "20-35 kg", homeName: "Press francés / extensión con mancuerna en esterilla", homeDesc: "Inicio: Tumbada en esterilla con mancuerna.\nEjecución: Extiende codos arriba con control.\nEspalda: Zona lumbar apoyada.", homeWeight: "8-12 kg" },
+    { name: "Fondos entre sillas o bancos con pies apoyados en el suelo (casa)", tag: "Tríceps / Empuje", exType: "press", desc: "Inicio: Manos en apoyo firme, talones o pies en suelo.\nEjecución: Baja hasta 90° en codos y sube sin forzar hombros.\nEspalda: Mantén la espalda cerca del apoyo sin encorvar.", claraWeight: "Peso corporal", homeName: "Extensión de tríceps con mancuerna o barra en casa", homeDesc: "Inicio: Sentada o tumbada con carga controlada.\nEjecución: Extiende y flexiona codos sin mover hombros.\nEspalda: Postura neutra y estable.", homeWeight: "8-12 kg" },
+    { name: "Extensión de tríceps en polea alta con cuerda (apoyo de empuje)", tag: "Tríceps / Polea", exType: "press", desc: "Inicio: Codos pegados a los costados, cuerda arriba.\nEjecución: Extiende abajo abriendo ligeramente la cuerda.\nEspalda: Tronco estable sin inclinar.", claraWeight: "12-20 kg", homeName: "Extensión de tríceps con banda elástica o mancuerna", homeDesc: "Inicio: Banda fijada arriba o mancuerna.\nEjecución: Extiende codos manteniendo postura firme.\nEspalda: Abdomen activo sin arquear.", homeWeight: "Banda / 8-10 kg" },
+    { name: "Extensión de tríceps en polea con barra recta", tag: "Tríceps / Fuerza", exType: "press", desc: "Inicio: Agarre en barra en polea alta.\nEjecución: Empuja abajo controlando el retorno.\nEspalda: Mantén postura firme.", claraWeight: "15-25 kg", homeName: "Press cerrado con barra en suelo (enfoque tríceps)", homeDesc: "Inicio: Tumbada en esterilla, manos al ancho de hombros.\nEjecución: Baja codos pegados al cuerpo y empuja arriba.\nEspalda: Lumbar apoyada plana.", homeWeight: "18-25 kg" },
+    { name: "Press francés acostado en el suelo con mancuernas (casa)", tag: "Tríceps Casa", exType: "press", desc: "Inicio: Tumbada en suelo con mancuernas arriba.\nEjecución: Lleva las pesas hacia las sienes/frente y extiende.\nEspalda: Zona lumbar apoyada sin arquear.", claraWeight: "6-10 kg/lado", homeName: "Press francés con mancuernas o disco en esterilla", homeDesc: "Inicio: Tumbada en esterilla, brazos extendidos.\nEjecución: Baja pesas hacia lados de cabeza y extiende.\nEspalda: Lumbar pegada al suelo.", homeWeight: "7-10 kg" }
+  ],
+  core: [
+    { name: "Plancha abdominal frontal sobre antebrazos (casa)", tag: "Core Profundo", exType: "core", desc: "Inicio: Antebrazos bajo hombros y puntas de pies.\nEjecución: Aprieta glúteos y abdomen manteniendo línea recta.\nEspalda: No dejes caer la cadera.", claraWeight: "20-45 seg", homeName: "Plancha abdominal frontal sobre antebrazos", homeDesc: "Inicio: Antebrazos en esterilla y apoyos firmes.\nEjecución: Mantén línea recta activando abdomen y glúteos.\nEspalda: Evita que caiga o suba la cadera.", homeWeight: "20-45 seg" },
+    { name: "Plancha abdominal alta sobre manos (casa)", tag: "Estabilidad Core", exType: "core", desc: "Inicio: Manos bajo hombros en plancha.\nEjecución: Sostén el cuerpo firme respirando suave.\nEspalda: Zona lumbar neutra sin hundirse.", claraWeight: "20-45 seg", homeName: "Plancha abdominal alta sobre manos", homeDesc: "Inicio: Manos bajo hombros, cuerpo alineado.\nEjecución: Mantén core firme sin dejar caer la pelvis.\nEspalda: Espalda plana y estable.", homeWeight: "20-45 seg" },
+    { name: "Plancha RKC (contracción máxima de glúteos y abdomen por 15 seg, casa)", tag: "Tensión Máxima", exType: "core", desc: "Inicio: Posición de plancha.\nEjecución: Tira codos hacia pies y aprieta glúteos a tope 15 seg.\nEspalda: Máxima protección lumbar sin arquear.", claraWeight: "3 x 15 seg", homeName: "Plancha RKC con contracción firme de core y glúteos", homeDesc: "Inicio: Antebrazos en esterilla.\nEjecución: Genera tensión máxima de abdomen y glúteos 15 seg.\nEspalda: Columna neutra bloqueada.", homeWeight: "3 x 15 seg" },
+    { name: "Plancha con toque alterno de hombros / Shoulder Taps (casa)", tag: "Anti-Rotación", exType: "core", desc: "Inicio: Plancha alta con pies algo separados.\nEjecución: Toca el hombro opuesto sin mover la cadera.\nEspalda: Cadera paralela al suelo.", claraWeight: "12-20 toques", homeName: "Plancha con toque alterno de hombros", homeDesc: "Inicio: Plancha alta, pies separados para base.\nEjecución: Toca hombro contrario despacio sin balancear.\nEspalda: Cadera firme y sin rotar.", homeWeight: "12-20 toques" },
+    { name: "Plancha con alcance frontal de brazos / Plank Reach (casa)", tag: "Anti-Rotación", exType: "core", desc: "Inicio: Plancha alta o sobre antebrazos.\nEjecución: Estira un brazo al frente sin que caiga la cadera.\nEspalda: Core firme evitando torsión lumbar.", claraWeight: "8-12/lado", homeName: "Plancha con alcance frontal de brazo en esterilla", homeDesc: "Inicio: Apoyo firme en esterilla.\nEjecución: Alarga un brazo al frente y vuelve con control.\nEspalda: Cadera quieta sin hundirse.", homeWeight: "8-12/lado" },
+    { name: "Plancha con deslizamiento de pies hacia atrás y adelante / Body Saw (casa)", tag: "Core Avanzado", exType: "core", desc: "Inicio: Antebrazos en esterilla o deslizador.\nEjecución: Pequeño deslizamiento atrás y adelante con control.\nEspalda: Nunca dejes que caiga la zona lumbar.", claraWeight: "8-12 reps", homeName: "Plancha con desplazamiento suave de cuerpo en esterilla", homeDesc: "Inicio: Antebrazos en esterilla.\nEjecución: Desplaza ligeramente adelante y atrás sin perder línea.\nEspalda: Zona lumbar neutra todo el tiempo.", homeWeight: "8-12 reps" },
+    { name: "Plancha lateral sobre antebrazo con rodillas flexionadas (casa)", tag: "Oblicuos Seguros", exType: "core", desc: "Inicio: Apoyo lateral en antebrazo y rodillas.\nEjecución: Eleva cadera alineando tronco y muslos.\nEspalda: Evita que caiga la cadera hacia el suelo.", claraWeight: "20-35 seg/lado", homeName: "Plancha lateral sobre antebrazo con rodillas flexionadas", homeDesc: "Inicio: Apoyo lateral en antebrazo y rodillas en esterilla.\nEjecución: Sube la cadera y mantén alineación lateral.\nEspalda: Sin caer ni girar el torso.", homeWeight: "20-35 seg/lado" },
+    { name: "Plancha lateral completa sobre antebrazo (casa)", tag: "Estabilidad Lateral", exType: "core", desc: "Inicio: Apoyo en antebrazo y borde de pies.\nEjecución: Mantén cadera arriba formando línea recta.\nEspalda: Sin hundir la cadera.", claraWeight: "20-40 seg/lado", homeName: "Plancha lateral completa sobre antebrazo", homeDesc: "Inicio: Antebrazo bajo hombro y pies apoyados.\nEjecución: Eleva cadera y sostén postura estable.\nEspalda: Tronco alineado sin caída lateral.", homeWeight: "20-40 seg/lado" },
+    { name: "Plancha lateral con abducción de pierna superior (casa)", tag: "Glúteo Medio / Core", exType: "core", desc: "Inicio: Plancha lateral estable.\nEjecución: Sube la pierna de arriba sin mover el tronco.\nEspalda: Cadera y columna alineadas.", claraWeight: "8-12/lado", homeName: "Plancha lateral con elevación de pierna superior", homeDesc: "Inicio: Posición de plancha lateral.\nEjecución: Eleva pierna superior despacio y baja.\nEspalda: Sin perder estabilidad de cadera.", homeWeight: "8-12/lado" },
+    { name: "Plancha lateral estrella (casa)", tag: "Equilibrio / Core", exType: "core", desc: "Inicio: Plancha lateral firme.\nEjecución: Eleva pierna superior y brazo superior a la vez.\nEspalda: Control lento sin balanceos.", claraWeight: "15-25 seg/lado", homeName: "Plancha lateral con apertura de brazo o rodilla", homeDesc: "Inicio: Plancha lateral controlada.\nEjecución: Abre brazo o pierna manteniendo equilibrio.\nEspalda: Core firme protegiendo la columna.", homeWeight: "15-25 seg/lado" },
+    { name: "Dead Bug / Bicho muerto clásico (casa)", tag: "Control Lumbar", exType: "core", desc: "Inicio: Boca arriba, brazos arriba y rodillas a 90°.\nEjecución: Baja brazo y pierna contrarios despacio.\nEspalda: Zona lumbar pegada al suelo en todo momento.", claraWeight: "8-12/lado", homeName: "Dead Bug clásico en esterilla", homeDesc: "Inicio: Tumbada boca arriba, brazos arriba y rodillas a 90°.\nEjecución: Extiende brazo y pierna opuestos lentamente.\nEspalda: Lumbar pegada a la esterilla sin arquear.", homeWeight: "8-12/lado" },
+    { name: "Dead Bug con presión de manos contra pelota o cojín en rodillas (casa)", tag: "Core Profundo", exType: "core", desc: "Inicio: Boca arriba presionando cojín/pelota entre manos y rodillas.\nEjecución: Extiende brazo y pierna opuestos sin perder presión.\nEspalda: Lumbar firme contra el suelo.", claraWeight: "8-12/lado", homeName: "Dead Bug presionando cojín o disco ligero entre manos y rodillas", homeDesc: "Inicio: Tumbada boca arriba con apoyo entre manos y rodillas.\nEjecución: Alterna extender extremidades manteniendo presión.\nEspalda: Zona lumbar pegada al suelo.", homeWeight: "8-12/lado" },
+    { name: "Dead Bug sosteniendo banda elástica tensa sobre el pecho (casa)", tag: "Tensión Core", exType: "core", desc: "Inicio: Boca arriba sujetando banda tensa con ambas manos.\nEjecución: Extiende piernas alternas manteniendo tensión en banda.\nEspalda: Sin despegar la zona lumbar.", claraWeight: "8-12/lado", homeName: "Dead Bug con banda elástica o mancuerna ligera sobre pecho", homeDesc: "Inicio: Tumbada boca arriba con banda/peso ligero.\nEjecución: Mueve piernas controladas manteniendo brazos firmes.\nEspalda: Lumbar apoyada en esterilla.", homeWeight: "8-12/lado" },
+    { name: "Dead Bug solo movimiento de piernas (casa)", tag: "Control Pélvico", exType: "core", desc: "Inicio: Boca arriba, rodillas a 90°, manos en abdomen.\nEjecución: Baja un talón hacia el suelo sin arquear lumbar.\nEspalda: Control total de la pelvis.", claraWeight: "10-14/lado", homeName: "Dead Bug solo movimiento de piernas con control lumbar", homeDesc: "Inicio: Boca arriba, manos sobre el abdomen.\nEjecución: Baja una pierna despacio y sube sin perder apoyo.\nEspalda: Lumbar pegada al suelo.", homeWeight: "10-14/lado" },
+    { name: "Bird-Dog / Perro de caza clásico en cuadrupedia (casa)", tag: "Estabilidad Lumbar", exType: "core", desc: "Inicio: Manos bajo hombros y rodillas bajo caderas.\nEjecución: Estira brazo y pierna opuestos formando línea.\nEspalda: Evita girar cadera o hundir zona lumbar.", claraWeight: "8-12/lado", homeName: "Bird-Dog clásico en esterilla", homeDesc: "Inicio: Cuadrupedia sobre esterilla.\nEjecución: Estira brazo y pierna contrarios con pausa.\nEspalda: Cadera quieta y columna neutra.", homeWeight: "8-12/lado" },
+    { name: "Bird-Dog con pausa isométrica de 3 segundos arriba (casa)", tag: "Control Postural", exType: "core", desc: "Inicio: Extiende brazo y pierna opuestos.\nEjecución: Pausa 3 segundos arriba manteniendo equilibrio.\nEspalda: Sin arquear ni rotar la cintura.", claraWeight: "6-10/lado", homeName: "Bird-Dog con pausa de 3 segundos en extensión", homeDesc: "Inicio: Cuadrupedia estable.\nEjecución: Sostén 3 segundos arriba en cada repetición.\nEspalda: Zona lumbar neutra sin hundirse.", homeWeight: "6-10/lado" },
+    { name: "Bird-Dog dibujando pequeños cuadrados con mano y pie extendidos (casa)", tag: "Estabilidad Fina", exType: "core", desc: "Inicio: Brazo y pierna extendidos en el aire.\nEjecución: Traza pequeños círculos o cuadrados con control.\nEspalda: Core firme sin mover el tronco.", claraWeight: "6-8/lado", homeName: "Bird-Dog con pequeños movimientos controlados arriba", homeDesc: "Inicio: Extremidad extendida en línea con el tronco.\nEjecución: Realiza pequeños trazos controlados sin balanceo.\nEspalda: Espalda neutra y firme.", homeWeight: "6-8/lado" },
+    { name: "Press Pallof estático con polea (sostener 20 segundos por lado)", tag: "Anti-Rotación", exType: "core", desc: "Inicio: De lado a la polea, manos al esternón.\nEjecución: Empuja al frente y aguanta 20 seg resistiendo giro.\nEspalda: Tronco recto sin rotar.", claraWeight: "20 seg/lado", homeName: "Press Pallof estático con banda elástica en casa", homeDesc: "Inicio: De lado a la banda fijada, manos al pecho.\nEjecución: Empuja al frente y sostén 15-20 seg sin girar.\nEspalda: Core bloqueado y postura firme.", homeWeight: "15-20 seg/lado" },
+    { name: "Press Pallof dinámico con banda elástica en casa", tag: "Anti-Rotación", exType: "core", desc: "Inicio: Banda anclada a altura de pecho.\nEjecución: Empuja manos al frente y vuelve al pecho con control.\nEspalda: Evita que la banda te gire el tronco.", claraWeight: "10-12/lado", homeName: "Press Pallof dinámico con banda elástica", homeDesc: "Inicio: Posición lateral estable frente a la banda.\nEjecución: Extiende brazos al frente y recoge despacio.\nEspalda: Tronco estable sin rotaciones.", homeWeight: "10-12/lado" },
+    { name: "Press Pallof vertical (subir y bajar brazos frente al pecho con banda)", tag: "Core / Hombro", exType: "core", desc: "Inicio: Brazos extendidos al frente con banda.\nEjecución: Sube y baja ligeramente sin perder alineación.\nEspalda: Abdomen apretado sin arquear lumbar.", claraWeight: "8-12/lado", homeName: "Press Pallof vertical con banda elástica", homeDesc: "Inicio: Banda tensa al frente a altura de pecho.\nEjecución: Sube y baja brazos controlando la tensión.\nEspalda: Costillas abajo y zona lumbar neutra.", homeWeight: "8-12/lado" },
+    { name: "Press Pallof en posición de media rodilla / Half-Kneeling", tag: "Estabilidad Pélvica", exType: "core", desc: "Inicio: Una rodilla en el suelo y otra pierna adelantada.\nEjecución: Empuja al frente manteniendo pelvis y torso firmes.\nEspalda: Glúteo trasero apretado para proteger lumbar.", claraWeight: "8-12/lado", homeName: "Press Pallof en media rodilla con banda elástica", homeDesc: "Inicio: Posición de media rodilla estable.\nEjecución: Empuja al frente resistiendo la tracción lateral.\nEspalda: Tronco erguido sin inclinarse.", homeWeight: "8-12/lado" },
+    { name: "Curl-up de McGill (elevación mínima de cabeza y hombros con una pierna flexionada, casa)", tag: "Core Seguro", exType: "core", desc: "Inicio: Tumbada, una pierna estirada y otra flexionada.\nEjecución: Levanta ligeramente cabeza y hombros sin tirar de cuello.\nEspalda: Respeto total a la curvatura lumbar.", claraWeight: "8-12/lado", homeName: "Curl-up de McGill en esterilla", homeDesc: "Inicio: Una pierna estirada y otra rodilla flexionada.\nEjecución: Eleva cabeza y hombros unos centímetros con control.\nEspalda: Sin flexión forzada de la columna lumbar.", homeWeight: "8-12/lado" },
+    { name: "Respiración diafragmática con activación de transverso abdominal tumbado (casa)", tag: "Faja Profunda", exType: "core", desc: "Inicio: Tumbada boca arriba con rodillas flexionadas.\nEjecución: Inhala expandiendo costillas y exhala activando faja.\nEspalda: Lumbar relajada y neutra.", claraWeight: "8-10 respiraciones", homeName: "Respiración diafragmática y activación de transverso", homeDesc: "Inicio: Tumbada cómoda en esterilla.\nEjecución: Coordina respiración profunda con faja abdominal.\nEspalda: Descarga postural y control respiratorio.", homeWeight: "8-10 respiraciones" },
+    { name: "Vacío abdominal / Stomach Vacuum sentado o tumbado (casa)", tag: "Transverso", exType: "core", desc: "Inicio: Sentada o tumbada con postura neutra.\nEjecución: Suelta el aire y lleva el ombligo suavemente adentro.\nEspalda: Sin encorvar ni forzar respiración.", claraWeight: "5 x 10-15 seg", homeName: "Vacío abdominal / control de faja profunda", homeDesc: "Inicio: Postura neutra sentada o tumbada.\nEjecución: Exhala y activa suavemente la faja abdominal.\nEspalda: Columna neutra y controlada.", homeWeight: "5 x 10-15 seg" },
+    { name: "Puente de glúteo con marcha alterna / Glute Bridge March (casa)", tag: "Estabilidad Pélvica", exType: "core", desc: "Inicio: Cadera arriba en puente de glúteo.\nEjecución: Alterna levantar un pie sin que baje la cadera.\nEspalda: Evita arquear lumbar arriba.", claraWeight: "8-12/lado", homeName: "Puente de glúteo con marcha alterna en esterilla", homeDesc: "Inicio: Puente de glúteo sostenido arriba.\nEjecución: Alterna elevar un pie sin que caiga la pelvis.\nEspalda: Glúteos y core firmes.", homeWeight: "8-12/lado" },
+    { name: "Sostenimiento en cuadrupedia con rodillas a 2 cm del suelo / Bear Hold (casa)", tag: "Core / Hombros", exType: "core", desc: "Inicio: Manos bajo hombros, rodillas bajo caderas.\nEjecución: Despega rodillas 2 cm y sostén sin subir cadera.\nEspalda: Espalda plana y estable.", claraWeight: "15-30 seg", homeName: "Bear Hold (cuadrupedia con rodillas a 2 cm del suelo)", homeDesc: "Inicio: Apoyo de manos y puntas de pies.\nEjecución: Sostén rodillas a 2 cm manteniendo espalda plana.\nEspalda: Abdomen firme sin arquear.", homeWeight: "15-30 seg" },
+    { name: "Rotación torácica en cuadrupedia / Thread the Needle (movilidad segura, casa)", tag: "Movilidad Torácica", exType: "core", desc: "Inicio: En cuadrupedia.\nEjecución: Pasa un brazo por debajo del otro y abre suave.\nEspalda: Gira desde el pecho/torácica sin forzar lumbar.", claraWeight: "6-8/lado", homeName: "Rotación torácica en cuadrupedia (Thread the Needle)", homeDesc: "Inicio: Posición de cuadrupedia en esterilla.\nEjecución: Desliza un brazo bajo el pecho y abre suave.\nEspalda: Movilidad dorsal sin forzar la zona lumbar.", homeWeight: "6-8/lado" },
+    { name: "Abducción de cadera tumbado de lado / Clamshells (estabilidad pélvica, casa)", tag: "Glúteo Medio", exType: "core", desc: "Inicio: Tumbada de lado con rodillas flexionadas y pies juntos.\nEjecución: Abre la rodilla superior sin rotar la cadera.\nEspalda: Cadera estable sin balancear atrás.", claraWeight: "12-15/lado", homeName: "Clamshells con o sin banda elástica en muslos", homeDesc: "Inicio: Tumbada de lado, rodillas flexionadas.\nEjecución: Separa la rodilla superior manteniendo pies juntos.\nEspalda: Pelvis estable y neutra.", homeWeight: "12-15/lado" },
+    { name: "Paseo de maleta estático / Suitcase Hold (sostener peso a un lado sin inclinarse, casa)", tag: "Anti-Inclinación", exType: "core", desc: "Inicio: De pie sosteniendo un peso en una mano.\nEjecución: Mantente totalmente erguida sin inclinarte al peso.\nEspalda: Faja lateral activa protegiendo la columna.", claraWeight: "20-30 seg/lado", homeName: "Suitcase Hold con mancuerna o disco a un lado", homeDesc: "Inicio: De pie con mancuerna o disco en una mano.\nEjecución: Sostén postura recta sin ladear el torso.\nEspalda: Core firme y columna alineada.", homeWeight: "10-16 kg" },
+    { name: "Antirrotación en polea alta con brazos estirados / Chop isométrico", tag: "Core Operativo", exType: "core", desc: "Inicio: Polea alta, brazos extendidos al frente.\nEjecución: Sostén o tira diagonal controlando la rotación.\nEspalda: Abdomen apretado para proteger lumbar.", claraWeight: "10-15 kg", homeName: "Chop / sujeción diagonal con banda elástica o disco", homeDesc: "Inicio: Postura firme con banda o disco ligero.\nEjecución: Mantén tensión diagonal controlando el tronco.\nEspalda: Zona lumbar estable y sin tirones.", homeWeight: "Banda / 5-8 kg" }
+  ],
+  piernas: [
+    { name: "Prensa de piernas horizontal en máquina (pies al centro)", tag: "Piernas / Sin Lumbar", exType: "leg", desc: "Inicio: Pies al centro de la plataforma.\nEjecución: Baja hasta 90° en rodillas y empuja sin bloquear.\nEspalda: Espalda y cadera pegadas al respaldo.", claraWeight: "60-90 kg", homeName: "Sentadilla Goblet con mancuerna o disco al pecho", homeDesc: "Inicio: Peso pegado al pecho, pies ancho de hombros.\nEjecución: Baja flexionando caderas y rodillas con control.\nEspalda: Pecho alto y columna neutra.", homeWeight: "12-18 kg" },
+    { name: "Prensa de piernas horizontal (pies altos para énfasis en glúteo)", tag: "Glúteo / Femoral", exType: "leg", desc: "Inicio: Pies colocados más arriba en la plataforma.\nEjecución: Baja con control y empuja con talones.\nEspalda: Cadera pegada al asiento sin despegarse.", claraWeight: "60-100 kg", homeName: "Sentadilla Sumo con mancuerna o disco", homeDesc: "Inicio: Pies más abiertos que hombros, puntas hacia fuera.\nEjecución: Baja verticalmente y sube apretando glúteos.\nEspalda: Tronco erguido y espalda neutra.", homeWeight: "14-20 kg" },
+    { name: "Prensa de piernas unilateral en máquina (una pierna a la vez)", tag: "Piernas Unilateral", exType: "leg", desc: "Inicio: Un pie apoyado en el centro de la plataforma.\nEjecución: Baja controlada y empuja con firmeza.\nEspalda: Mantén la pelvis nivelada sin girarse.", claraWeight: "35-55 kg", homeName: "Zancadas atrás alternas con mancuernas", homeDesc: "Inicio: De pie con mancuernas a los lados.\nEjecución: Da un paso atrás bajando rodilla con control.\nEspalda: Torso recto sin inclinarte adelante.", homeWeight: "8-12 kg" },
+    { name: "Extensión de cuádriceps en máquina sentada (ambas piernas)", tag: "Cuádriceps", exType: "leg", desc: "Inicio: Espalda apoyada y rodillo sobre empeines/tobillos.\nEjecución: Extiende piernas y baja lento en 3 segundos.\nEspalda: Sin carga axial en la columna.", claraWeight: "20-35 kg", homeName: "Sentadilla a silla / Box Squat controlada (sin rebote)", homeDesc: "Inicio: Pies ancho de hombros frente a silla o banco.\nEjecución: Toca suavemente el asiento y sube con control.\nEspalda: Espalda neutra sin dejar caer el peso.", homeWeight: "10-16 kg" },
+    { name: "Extensión de cuádriceps unilateral en máquina", tag: "Cuádriceps / Equilibrio", exType: "leg", desc: "Inicio: Ajuste cómodo en máquina de extensiones.\nEjecución: Extiende una pierna con control y baja lento.\nEspalda: Espalda apoyada en el respaldo.", claraWeight: "12-22 kg", homeName: "Sentadilla Split estática / Split Squat", homeDesc: "Inicio: Un pie delante y otro atrás en posición fija.\nEjecución: Baja verticalmente y sube empujando con talón.\nEspalda: Torso vertical y estable.", homeWeight: "8-12 kg" },
+    { name: "Curl femoral sentado en máquina", tag: "Isquiotibiales", exType: "leg", desc: "Inicio: Rodillo ajustado sobre parte baja de pierna.\nEjecución: Flexiona abajo apretando femorales y vuelve lento.\nEspalda: Espalda apoyada y estable.", claraWeight: "20-35 kg", homeName: "Peso muerto rumano con barra y straps", homeDesc: "Inicio: Pies al ancho de caderas, barra con straps.\nEjecución: Lleva cadera atrás hasta media espinilla y sube.\nEspalda: Barra pegada a piernas y lumbar neutra.", homeWeight: "25-35 kg" },
+    { name: "Curl femoral tumbado en máquina (manteniendo abdomen apretado)", tag: "Femoral / Core", exType: "leg", desc: "Inicio: Tumbada boca abajo, rodillo sobre talones.\nEjecución: Lleva talones a glúteos sin subir la cadera.\nEspalda: Abdomen apretado para no arquear lumbar.", claraWeight: "20-30 kg", homeName: "Peso muerto rumano con mancuernas y straps", homeDesc: "Inicio: Mancuernas frente a muslos, ligera flexión rodilla.\nEjecución: Bisagra de cadera atrás sintiendo femorales.\nEspalda: Columna neutra en todo momento.", homeWeight: "12-16 kg/lado" },
+    { name: "Curl femoral de pie unilateral en máquina", tag: "Femoral Unilateral", exType: "leg", desc: "Inicio: Apoyo frontal en máquina, una pierna en rodillo.\nEjecución: Flexiona la rodilla llevando talón atrás.\nEspalda: Abdomen firme sin arquear la espalda.", claraWeight: "10-20 kg", homeName: "Peso muerto rumano unilateral con mancuerna", homeDesc: "Inicio: Apoyo en una pierna con mancuerna.\nEjecución: Lleva cadera atrás manteniendo equilibrio y control.\nEspalda: Espalda neutra sin redondear.", homeWeight: "8-12 kg" },
+    { name: "Máquina de abducción de cadera sentada (glúteo medio)", tag: "Glúteo Medio", exType: "leg", desc: "Inicio: Piernas en almohadillas, espalda apoyada.\nEjecución: Abre piernas hacia fuera con control y cierra lento.\nEspalda: Espalda apoyada sin balanceos.", claraWeight: "25-45 kg", homeName: "Caminata lateral con banda elástica en tobillos (Monster Walk)", homeDesc: "Inicio: Banda en tobillos o muslos, ligera flexión.\nEjecución: Da pasos laterales manteniendo tensión en la banda.\nEspalda: Torso erguido y estable.", homeWeight: "Banda media/fuerte" },
+    { name: "Máquina de aducción de cadera sentada (parte interna del muslo)", tag: "Aductores", exType: "leg", desc: "Inicio: Piernas separadas en almohadillas.\nEjecución: Junta las piernas hacia dentro con control.\nEspalda: Espalda apoyada en el respaldo.", claraWeight: "25-45 kg", homeName: "Sentadilla sumo con pausa abajo (enfoque aductor/glúteo)", homeDesc: "Inicio: Pies abiertos, puntas hacia fuera.\nEjecución: Baja y pausa 1 segundo abajo antes de subir.\nEspalda: Pecho alto y columna neutra.", homeWeight: "14-18 kg" },
+    { name: "Patada de glúteo en máquina multicadera", tag: "Glúteo / Cadera", exType: "leg", desc: "Inicio: Apoyo firme en máquina multicadera.\nEjecución: Extiende la pierna hacia atrás apretando glúteo.\nEspalda: Evita arquear la zona lumbar al extender.", claraWeight: "15-25 kg", homeName: "Puente de glúteo en esterilla a dos piernas", homeDesc: "Inicio: Tumbada boca arriba, rodillas flexionadas.\nEjecución: Sube cadera apretando glúteos arriba 1 seg.\nEspalda: Sin hiperextender zona lumbar.", homeWeight: "Peso corporal / 10-20 kg" },
+    { name: "Patada de glúteo en polea baja con tobillera", tag: "Glúteo / Polea", exType: "leg", desc: "Inicio: Tobillera en polea baja, manos sujetas.\nEjecución: Lleva la pierna atrás sin arquear la espalda.\nEspalda: Abdomen apretado para proteger lumbar.", claraWeight: "10-18 kg", homeName: "Puente de glúteo unilateral (Single-Leg Glute Bridge)", homeDesc: "Inicio: Una pierna apoyada y otra elevada o flexionada.\nEjecución: Empuja con talón subiendo cadera con control.\nEspalda: Pelvis nivelada sin arquear lumbar.", homeWeight: "Peso corporal" },
+    { name: "Sentadilla Búlgara con peso corporal (casa)", tag: "Piernas / Estabilidad", exType: "leg", desc: "Inicio: Empeine trasero apoyado en banco/silla baja.\nEjecución: Baja verticalmente y sube empujando con talón.\nEspalda: Torso estable y rodilla alineada.", claraWeight: "Peso corporal", homeName: "Sentadilla Búlgara con pie trasero en apoyo", homeDesc: "Inicio: Pie trasero apoyado en banco o silla.\nEjecución: Baja controlado y sube con fuerza en pierna delantera.\nEspalda: Postura firme y alineada.", homeWeight: "Peso corporal / 6-10 kg" },
+    { name: "Sentadilla Búlgara con mancuernas ligeras a los lados (casa)", tag: "Piernas / Fuerza", exType: "leg", desc: "Inicio: Mancuernas a los lados, pie trasero apoyado.\nEjecución: Baja con control manteniendo el pecho erguido.\nEspalda: Sin inclinarte excesivamente adelante.", claraWeight: "6-10 kg/lado", homeName: "Sentadilla Búlgara con mancuernas o barra ligera", homeDesc: "Inicio: Posición de búlgara con carga controlada.\nEjecución: Baja verticalmente y sube sin perder equilibrio.\nEspalda: Columna neutra.", homeWeight: "8-12 kg" },
+    { name: "Sentadilla Split estática / Split Squat (casa)", tag: "Piernas / Control", exType: "leg", desc: "Inicio: Pies separados en línea de zancada.\nEjecución: Baja y sube de forma vertical y constante.\nEspalda: Torso recto y estable.", claraWeight: "Peso corporal / 8 kg", homeName: "Sentadilla Split estática con mancuernas", homeDesc: "Inicio: Un pie adelante y otro atrás.\nEjecución: Baja rodilla trasera y sube empujando con talón.\nEspalda: Espalda recta y abdomen activo.", homeWeight: "8-12 kg" },
+    { name: "Zancadas hacia atrás / Reverse Lunges (casa)", tag: "Glúteo / Rodilla Amable", exType: "leg", desc: "Inicio: De pie con postura equilibrada.\nEjecución: Da un paso atrás bajando con control.\nEspalda: Torso vertical sin inclinarse.", claraWeight: "Peso corporal / 10 kg", homeName: "Zancadas hacia atrás alternas con mancuernas", homeDesc: "Inicio: Mancuernas a los lados.\nEjecución: Paso atrás, baja controlada y vuelve al centro.\nEspalda: Torso recto en todo el movimiento.", homeWeight: "8-12 kg" },
+    { name: "Zancadas laterales / Side Lunges sin bajar excesivamente la cadera (casa)", tag: "Aductor / Lateral", exType: "leg", desc: "Inicio: Pies juntos, da un paso lateral amplio.\nEjecución: Flexiona la rodilla del lado que se mueve y vuelve.\nEspalda: Pecho alto sin redondear espalda.", claraWeight: "Peso corporal / 8 kg", homeName: "Zancadas laterales con mancuerna o disco", homeDesc: "Inicio: Pies separados, peso al pecho o a los lados.\nEjecución: Desplaza peso a un lado manteniendo el otro pie firme.\nEspalda: Pecho alto y espalda neutra.", homeWeight: "8-12 kg" },
+    { name: "Puente de glúteo en el suelo a dos piernas (casa)", tag: "Glúteo / Cadera", exType: "leg", desc: "Inicio: Tumbada boca arriba, pies apoyados.\nEjecución: Sube cadera apretando glúteos 1 segundo arriba.\nEspalda: Sin arquear la zona lumbar.", claraWeight: "Peso corporal / 15 kg", homeName: "Puente de glúteo en esterilla con barra o disco", homeDesc: "Inicio: Barra o disco sobre la cadera en esterilla.\nEjecución: Empuja con talones hasta alinear cadera y rodillas.\nEspalda: Glúteos firmes arriba sin hiperextender lumbar.", homeWeight: "20-40 kg" },
+    { name: "Puente de glúteo unilateral / Single-Leg Glute Bridge (casa)", tag: "Glúteo Unilateral", exType: "leg", desc: "Inicio: Una pierna apoyada y otra elevada.\nEjecución: Sube con el talón de apoyo manteniendo cadera recta.\nEspalda: Sin rotar ni arquear lumbar.", claraWeight: "10-15/lado", homeName: "Puente de glúteo unilateral en esterilla", homeDesc: "Inicio: Apoyo en un pie, otro extendido o flexionado.\nEjecución: Sube la cadera controlando que no caiga un lado.\nEspalda: Zona lumbar neutra.", homeWeight: "10-12/lado" },
+    { name: "Puente de glúteo con pies elevados sobre silla o sofá (casa)", tag: "Glúteo / Femoral", exType: "leg", desc: "Inicio: Talones apoyados en silla/sofá, espalda en suelo.\nEjecución: Eleva la cadera apretando glúteos arriba.\nEspalda: Controla la bajada sin golpear la cadera.", claraWeight: "12-15 reps", homeName: "Puente de glúteo con pies elevados sobre apoyo", homeDesc: "Inicio: Talones sobre superficie firme, hombros en suelo.\nEjecución: Sube cadera y pausa 1 segundo arriba.\nEspalda: Abdomen firme sin forzar lumbar.", homeWeight: "12-15 reps" },
+    { name: "Puente de glúteo con banda elástica arriba de las rodillas (casa)", tag: "Glúteo / Abducción", exType: "leg", desc: "Inicio: Banda elástica justo encima de las rodillas.\nEjecución: Sube cadera abriendo suavemente rodillas afuera.\nEspalda: Sin arquear la zona lumbar.", claraWeight: "Banda media", homeName: "Puente de glúteo con banda elástica en rodillas", homeDesc: "Inicio: Banda por encima de rodillas en esterilla.\nEjecución: Eleva cadera manteniendo tensión suave hacia fuera.\nEspalda: Lumbar neutra y controlada.", homeWeight: "Banda media" },
+    { name: "Puente de rana / Frog Pumps en el suelo (casa)", tag: "Glúteo Alto", exType: "leg", desc: "Inicio: Tumbada, plantas de pies juntas y rodillas abiertas.\nEjecución: Sube la cadera con recorridos cortos y firmes.\nEspalda: Sin arquear lumbar arriba.", claraWeight: "15-20 reps", homeName: "Frog Pumps en esterilla con o sin disco", homeDesc: "Inicio: Plantas de pies juntas, rodillas abiertas.\nEjecución: Sube cadera apretando glúteos arriba.\nEspalda: Evita hiperextender la zona lumbar.", homeWeight: "15-20 reps" },
+    { name: "Sentadilla isométrica apoyado en la pared / Wall Sit (casa)", tag: "Resistencia Piernas", exType: "leg", desc: "Inicio: Espalda apoyada en pared, rodillas a 90° o cómodo.\nEjecución: Aguanta la posición respirando de forma constante.\nEspalda: Espalda apoyada y estable.", claraWeight: "25-45 seg", homeName: "Wall Sit isométrico en pared (con o sin disco)", homeDesc: "Inicio: Espalda apoyada en pared y muslos activos.\nEjecución: Sostén el ángulo cómodo sin encoger hombros.\nEspalda: Apoyo estable en la pared.", homeWeight: "25-45 seg" },
+    { name: "Wall Sit con elevación alterna de talones (casa)", tag: "Piernas / Gemelo", exType: "leg", desc: "Inicio: En posición de sentadilla en pared.\nEjecución: Alterna subir un talón y otro con control.\nEspalda: Mantén postura firme.", claraWeight: "10-16 reps", homeName: "Wall Sit con elevación de talones", homeDesc: "Inicio: Apoyada en pared en posición isométrica.\nEjecución: Sube y baja talones controlando el equilibrio.\nEspalda: Core activo y postura estable.", homeWeight: "10-16 reps" },
+    { name: "Sentadilla Goblet con mancuerna o garrafa ligera pegada al pecho (casa)", tag: "Piernas / Core", exType: "leg", desc: "Inicio: Peso pegado al pecho, pies ancho de hombros.\nEjecución: Baja flexionando caderas y rodillas y sube firme.\nEspalda: Pecho alto y columna neutra.", claraWeight: "10-16 kg", homeName: "Sentadilla Goblet con mancuerna o disco", homeDesc: "Inicio: Mancuerna o disco pegado al esternón.\nEjecución: Baja con control y sube empujando con talones.\nEspalda: Espalda recta y abdomen activo.", homeWeight: "12-18 kg" },
+    { name: "Sentadilla a caja o silla / Box Squat controlada (sin rebote, casa)", tag: "Control Sentadilla", exType: "leg", desc: "Inicio: Silla/banco detrás, pies ancho de hombros.\nEjecución: Baja hasta tocar suave y sube sin rebotar.\nEspalda: Espalda neutra sin redondear.", claraWeight: "Peso corporal / 10 kg", homeName: "Box Squat con barra o mancuernas (sin rebote)", homeDesc: "Inicio: Apoyo detrás a altura cómoda.\nEjecución: Toca el apoyo suavemente y sube con firmeza.\nEspalda: Columna neutra durante toda la serie.", homeWeight: "15-30 kg" },
+    { name: "Deslizamiento de talones en el suelo con toalla / Hamstring Curls (casa)", tag: "Femoral Casa", exType: "leg", desc: "Inicio: Tumbada boca arriba, talones sobre toalla/suelo.\nEjecución: Desliza talones acercándolos a glúteos y extiende.\nEspalda: Cadera elevada o estable sin arquear lumbar.", claraWeight: "10-12 reps", homeName: "Peso muerto rumano lento con mancuernas o barra", homeDesc: "Inicio: Carga frente a muslos, pies ancho de cadera.\nEjecución: Lleva cadera atrás sintiendo femorales y sube.\nEspalda: Espalda neutra y protegida.", homeWeight: "15-30 kg" },
+    { name: "Elevación de talones sentado en máquina (sóleo)", tag: "Sóleo / Tobillo", exType: "leg", desc: "Inicio: Rodillas bajo almohadillas, puntas en apoyo.\nEjecución: Sube talones y pausa 1 segundo arriba.\nEspalda: Espalda recta y estable.", claraWeight: "20-35 kg", homeName: "Elevación de talones sentada con disco o mancuerna", homeDesc: "Inicio: Sentada con peso sobre los muslos.\nEjecución: Eleva talones al máximo y baja despacio.\nEspalda: Torso erguido.", homeWeight: "10-16 kg" },
+    { name: "Elevación de talones de pie en escalón a una pierna (gemelos, casa)", tag: "Gemelos Unilateral", exType: "leg", desc: "Inicio: Apoyo en un pie sobre escalón o suelo.\nEjecución: Sube talón arriba y baja lento estirando suave.\nEspalda: Mantén el equilibrio sin inclinar el tronco.", claraWeight: "10-15/lado", homeName: "Elevación de talones de pie con mancuerna", homeDesc: "Inicio: De pie con mancuerna en una mano para equilibrio.\nEjecución: Sube a puntillas y baja controlado.\nEspalda: Postura erguida y estable.", homeWeight: "8-14 kg" },
+    { name: "Caminata lateral con banda elástica en tobillos / Monster Walk (casa)", tag: "Glúteo / Cadera", exType: "leg", desc: "Inicio: Banda en tobillos o rodillas, ligera semiflexión.\nEjecución: Camina lateral manteniendo tensión en la banda.\nEspalda: Torso firme sin balancear.", claraWeight: "Banda media", homeName: "Caminata lateral con banda elástica en tobillos", homeDesc: "Inicio: Banda elástica en tobillos, ligera flexión.\nEjecución: Pasos laterales firmes manteniendo tensión.\nEspalda: Cadera y espalda estables.", homeWeight: "Banda media/fuerte" }
+  ],
+  hombros: [
+    { name: "Press de hombros sentado en máquina convergente con respaldo", tag: "Hombros / Empuje", exType: "press", desc: "Inicio: Asiento ajustado a altura de hombros.\nEjecución: Empuja arriba sin arquear la zona lumbar.\nEspalda: Espalda bien apoyada en el respaldo.", claraWeight: "12-25 kg", homeName: "Press militar sentada con mancuernas", homeDesc: "Inicio: Sentada con mancuernas a altura de orejas.\nEjecución: Empuja verticalmente y baja controlado.\nEspalda: Abdomen apretado para no arquear lumbar.", homeWeight: "8-12 kg" },
+    { name: "Press de hombros en máquina multipower sentado con banco a 85 grados", tag: "Hombros / Guiado", exType: "press", desc: "Inicio: Banco a 85°, barra a altura de barbilla/hombros.\nEjecución: Empuja arriba y baja controlado.\nEspalda: Espalda pegada al respaldo.", claraWeight: "15-30 kg", homeName: "Press militar de pie o sentada con barra/mancuernas", homeDesc: "Inicio: Postura firme, peso a altura de hombros.\nEjecución: Empuja arriba sin encoger el cuello.\nEspalda: Core firme para evitar arqueo lumbar.", homeWeight: "10-20 kg" },
+    { name: "Press Landmine unilateral de rodillas (gimnasio)", tag: "Hombro / Core", exType: "press", desc: "Inicio: De rodillas, extremo de barra a altura de hombro.\nEjecución: Empuja en diagonal hacia arriba y adelante.\nEspalda: Glúteos y abdomen firmes.", claraWeight: "10-20 kg", homeName: "Press Landmine unilateral en esquina de pared/suelo", homeDesc: "Inicio: Extremo de barra apoyado en esquina, de pie o rodillas.\nEjecución: Empuja en diagonal arriba con control.\nEspalda: Abdomen apretado y postura estable.", homeWeight: "12-18 kg" },
+    { name: "Press Landmine unilateral de pie con abdomen bloqueado (gimnasio)", tag: "Fuerza Funcional", exType: "press", desc: "Inicio: De pie con pies firmes y barra a un lado.\nEjecución: Empuja arriba en diagonal sin arquear lumbar.\nEspalda: Abdomen bloqueado todo el recorrido.", claraWeight: "12-22 kg", homeName: "Press militar unilateral con mancuerna de pie", homeDesc: "Inicio: De pie, mancuerna a altura de hombro.\nEjecución: Empuja arriba manteniendo el tronco recto.\nEspalda: Core firme sin inclinarte atrás.", homeWeight: "8-12 kg" },
+    { name: "Press Arnold sentado en banco con respaldo usando mancuernas ligeras (casa)", tag: "Hombro Completo", exType: "press", desc: "Inicio: Mancuernas frente al pecho con palmas hacia ti.\nEjecución: Rota y empuja arriba girando hacia fuera.\nEspalda: Respaldo firme sin arquear la espalda.", claraWeight: "6-10 kg/lado", homeName: "Press Arnold con mancuernas", homeDesc: "Inicio: Palmas hacia ti frente al pecho.\nEjecución: Empuja girando muñecas hacia fuera arriba.\nEspalda: Movimiento fluido y controlado.", homeWeight: "7-10 kg" },
+    { name: "Press de hombros unilateral sentado con mancuerna o garrafa (casa)", tag: "Hombro Unilateral", exType: "press", desc: "Inicio: Sentada con peso en una mano a altura de hombro.\nEjecución: Empuja arriba sin ladear el torso.\nEspalda: Abdomen firme y espalda neutra.", claraWeight: "6-10 kg", homeName: "Press de hombros unilateral con mancuerna", homeDesc: "Inicio: Sentada o de pie con una mancuerna.\nEjecución: Empuja verticalmente manteniendo el torso recto.\nEspalda: Sin inclinarse lateralmente.", homeWeight: "8-11 kg" },
+    { name: "Elevaciones laterales en máquina sentada", tag: "Deltoides Medio", exType: "press", desc: "Inicio: Almohadillas apoyadas en parte externa de brazos.\nEjecución: Sube lateralmente hasta altura de hombros.\nEspalda: Espalda apoyada sin balanceos.", claraWeight: "10-20 kg", homeName: "Elevaciones laterales estrictas con mancuernas", homeDesc: "Inicio: Mancuernas a los lados, ligera flexión de codo.\nEjecución: Sube lateralmente hasta altura de hombros.\nEspalda: Sin balancear el tronco.", homeWeight: "4-6 kg" },
+    { name: "Elevaciones laterales con mancuernas sentado (casa)", tag: "Deltoides Medio", exType: "press", desc: "Inicio: Sentada con mancuernas a los lados.\nEjecución: Eleva brazos hacia los lados sin impulso.\nEspalda: Torso estable y controlado.", claraWeight: "4-7 kg/lado", homeName: "Elevaciones laterales sentada con mancuernas", homeDesc: "Inicio: Sentada con pesas a los lados.\nEjecución: Sube hasta altura de hombro y baja lento.\nEspalda: Postura firme sin impulso.", homeWeight: "4-6 kg" },
+    { name: "Elevaciones laterales con banda elástica pisada (casa)", tag: "Deltoides / Goma", exType: "press", desc: "Inicio: Banda pisada con uno o ambos pies.\nEjecución: Abre brazos hacia los lados controlando el retorno.\nEspalda: Mantén postura erguida.", claraWeight: "Banda ligera/media", homeName: "Elevaciones laterales con banda elástica", homeDesc: "Inicio: Banda pisada con firmeza.\nEjecución: Eleva brazos hasta altura de hombros.\nEspalda: Core firme sin inclinar.", homeWeight: "Banda ligera/media" },
+    { name: "Elevaciones laterales en polea baja unilateral", tag: "Tensión Constante", exType: "press", desc: "Inicio: Polea baja a un lado, sujeción firme.\nEjecución: Eleva el brazo lateralmente hasta altura de hombro.\nEspalda: Sin inclinar el tronco hacia el lado opuesto.", claraWeight: "3-7.5 kg", homeName: "Elevaciones laterales con pausa de 1 seg arriba", homeDesc: "Inicio: Mancuernas ligeras a los lados.\nEjecución: Pausa 1 segundo arriba y baja en 3 seg.\nEspalda: Sin balanceo del cuerpo.", homeWeight: "4-5 kg" },
+    { name: "Elevaciones frontales con mancuernas sentado (casa)", tag: "Deltoides Anterior", exType: "press", desc: "Inicio: Sentada con mancuernas frente a muslos.\nEjecución: Sube un brazo al frente hasta altura de hombro.\nEspalda: Sin inclinarte atrás al subir.", claraWeight: "4-7 kg/lado", homeName: "Elevaciones frontales alternas con mancuernas", homeDesc: "Inicio: Mancuernas delante de los muslos.\nEjecución: Eleva un brazo al frente con control.\nEspalda: Torso quieto sin balanceo.", homeWeight: "4-6 kg" },
+    { name: "Elevaciones frontales en polea baja con cuerda", tag: "Deltoides Anterior", exType: "press", desc: "Inicio: Cuerda sujeta con ambas manos en polea baja.\nEjecución: Sube al frente hasta altura de hombros.\nEspalda: Core firme para no arquear lumbar.", claraWeight: "5-12 kg", homeName: "Elevaciones frontales con disco o mancuernas", homeDesc: "Inicio: Peso frente a los muslos.\nEjecución: Sube hasta altura de hombro y baja lento.\nEspalda: Espalda recta y estable.", homeWeight: "5-8 kg" },
+    { name: "Elevaciones frontales con banda elástica sentado (casa)", tag: "Deltoides / Banda", exType: "press", desc: "Inicio: Sentada pisando la banda.\nEjecución: Sube brazos al frente con control.\nEspalda: Postura erguida.", claraWeight: "Banda ligera/media", homeName: "Elevaciones frontales con banda elástica", homeDesc: "Inicio: Banda pisada, manos al frente.\nEjecución: Eleva al frente sin tirar de cuello.\nEspalda: Tronco estable.", homeWeight: "Banda ligera/media" },
+    { name: "Pájaros en máquina Peck-Deck invertida (Reverse Fly)", tag: "Deltoides Posterior", exType: "pull", desc: "Inicio: Pecho apoyado en respaldo, agarres a altura de hombro.\nEjecución: Abre hacia atrás juntando escápulas.\nEspalda: Apoyo frontal que protege la lumbar.", claraWeight: "12-25 kg", homeName: "Pájaros con mancuernas inclinada con apoyo", homeDesc: "Inicio: Inclinada adelante con apoyo o postura firme.\nEjecución: Abre brazos hacia los lados con codos suaves.\nEspalda: Espalda neutra sin tirones.", homeWeight: "4-6 kg" },
+    { name: "Pájaros apoyado con el pecho en banco inclinado o respaldo de silla (casa)", tag: "Posterior Sin Lumbar", exType: "pull", desc: "Inicio: Pecho apoyado en respaldo, pesas colgando.\nEjecución: Abre brazos hacia los lados guiando con codos.\nEspalda: Descarga lumbar por el apoyo en el pecho.", claraWeight: "4-7 kg/lado", homeName: "Pájaros apoyando pecho en respaldo o silla", homeDesc: "Inicio: Pecho apoyado, mancuernas colgando.\nEjecución: Eleva lateralmente sintiendo hombro posterior.\nEspalda: Zona lumbar descargada y estable.", homeWeight: "4-6 kg" },
+    { name: "Pájaros con banda elástica a la altura del pecho / Band Pull-Aparts (casa)", tag: "Postura / Posterior", exType: "pull", desc: "Inicio: Brazos extendidos al frente sujetando banda.\nEjecución: Separa la banda hacia los lados juntando escápulas.\nEspalda: Costillas abajo sin arquear lumbar.", claraWeight: "Banda ligera/media", homeName: "Band Pull-Aparts con banda elástica", homeDesc: "Inicio: Banda sujeta al frente a altura de pecho.\nEjecución: Abre brazos hacia los lados apretando escápulas.\nEspalda: Postura erguida sin arquear espalda.", homeWeight: "Banda ligera/media" },
+    { name: "Remo al mentón en polea baja con cuerda (agarre ancho)", tag: "Hombro / Trapecio", exType: "pull", desc: "Inicio: Agarre ancho en cuerda desde polea baja.\nEjecución: Tira hacia arriba con codos por encima de manos.\nEspalda: Core firme sin balanceo.", claraWeight: "10-18 kg", homeName: "Remo al mentón con mancuernas (agarre cómodo)", homeDesc: "Inicio: Mancuernas frente a los muslos.\nEjecución: Sube guiando con codos hasta altura de pecho/clavícula.\nEspalda: Tronco recto sin balanceo.", homeWeight: "7-10 kg" },
+    { name: "Remo al mentón con banda elástica pisada (casa)", tag: "Hombro / Banda", exType: "pull", desc: "Inicio: Banda pisada, manos al frente.\nEjecución: Sube codos hacia fuera sin forzar muñecas.\nEspalda: Mantén el tronco recto.", claraWeight: "Banda media", homeName: "Remo alto con banda elástica o mancuernas ligeras", homeDesc: "Inicio: Posición firme con banda o mancuernas.\nEjecución: Sube codos con control sin encoger cuello.\nEspalda: Espalda estable.", homeWeight: "Banda / 6-8 kg" },
+    { name: "Rotación externa de hombro con codo pegado usando banda (casa)", tag: "Manguito Rotador", exType: "pull", desc: "Inicio: Codo pegado al costado a 90°, banda tensa.\nEjecución: Rota el antebrazo hacia fuera con control.\nEspalda: Postura erguida sin girar el torso.", claraWeight: "Banda ligera", homeName: "Rotación externa de hombro con banda o mancuerna ligera", homeDesc: "Inicio: Codo pegado al costado, antebrazo en ángulo recto.\nEjecución: Rota suavemente hacia fuera sin despegar codo.\nEspalda: Tronco estable.", homeWeight: "Banda / 1-3 kg" },
+    { name: "Rotación interna de hombro con banda elástica (casa)", tag: "Estabilidad Hombro", exType: "pull", desc: "Inicio: Codo pegado al costado, banda tirando hacia fuera.\nEjecución: Lleva el antebrazo hacia dentro con control.\nEspalda: Mantén el tronco recto.", claraWeight: "Banda ligera", homeName: "Rotación interna de hombro con banda elástica", homeDesc: "Inicio: Codo pegado al cuerpo con banda tensa.\nEjecución: Lleva mano hacia el abdomen despacio.\nEspalda: Postura firme.", homeWeight: "Banda ligera" },
+    { name: "Rotación externa a 90 grados con banda elástica (casa)", tag: "Hombro / Postura", exType: "pull", desc: "Inicio: Brazo elevado a 90° en abducción.\nEjecución: Rota el antebrazo hacia arriba y atrás con control.\nEspalda: Sin arquear zona lumbar.", claraWeight: "Banda ligera", homeName: "Rotación externa a 90° con banda elástica", homeDesc: "Inicio: Brazo elevado a altura de hombro.\nEjecución: Rota suavemente manteniendo el hombro estable.\nEspalda: Costillas abajo y core firme.", homeWeight: "Banda ligera" },
+    { name: "Press Cubano sentado con mancuernas muy ligeras (casa)", tag: "Movilidad / Hombro", exType: "press", desc: "Inicio: Mancuernas muy ligeras en posición de remo alto.\nEjecución: Rota arriba y empuja suavemente con control.\nEspalda: Espalda recta y sin forzar.", claraWeight: "2-4 kg/lado", homeName: "Press Cubano con mancuernas muy ligeras", homeDesc: "Inicio: Carga muy ligera con codos altos.\nEjecución: Rota hacia arriba y empuja de forma suave.\nEspalda: Postura erguida.", homeWeight: "2-4 kg" },
+    { name: "Elevación en 'V' (Scaption) sentado con mancuernas (casa)", tag: "Plano Escapular", exType: "press", desc: "Inicio: Mancuernas a los lados, ligera proyección adelante.\nEjecución: Sube en diagonal formando una 'V' hasta hombro.\nEspalda: Sin balanceos ni arquear espalda.", claraWeight: "4-6 kg/lado", homeName: "Elevación en 'V' (Scaption) con mancuernas", homeDesc: "Inicio: Brazos en ligera diagonal al frente (30-45°).\nEjecución: Eleva hasta altura de hombro con control.\nEspalda: Tronco estable.", homeWeight: "4-6 kg" },
+    { name: "Círculos de brazos controlados / Arm Circles con peso ligero (casa)", tag: "Resistencia / Hombro", exType: "press", desc: "Inicio: Brazos extendidos a los lados con peso ligero.\nEjecución: Haz círculos pequeños y controlados.\nEspalda: Mantén postura firme sin encoger hombros.", claraWeight: "1-3 kg", homeName: "Círculos de brazos controlados con carga ligera", homeDesc: "Inicio: Brazos a altura de hombro con carga ligera.\nEjecución: Círculos pequeños y fluidos ambos sentidos.\nEspalda: Core activo.", homeWeight: "1-3 kg" },
+    { name: "Sostenimiento isométrico lateral con mancuernas o botellas de agua (casa)", tag: "Resistencia Isométrica", exType: "press", desc: "Inicio: Brazos elevados a los lados a altura cómoda.\nEjecución: Mantén la posición sin subir hombros a orejas.\nEspalda: Abdomen activo y postura neutra.", claraWeight: "2-5 kg", homeName: "Sostenimiento isométrico lateral con mancuernas", homeDesc: "Inicio: Brazos a la altura del hombro.\nEjecución: Sostén isométrico respirando con control.\nEspalda: Espalda neutra.", homeWeight: "3-5 kg" },
+    { name: "Press de hombros con banda elástica en posición de media rodilla (casa)", tag: "Hombro / Core", exType: "press", desc: "Inicio: Media rodilla pisando o anclando la banda.\nEjecución: Empuja arriba manteniendo pelvis estable.\nEspalda: Glúteo trasero firme para proteger lumbar.", claraWeight: "Banda media", homeName: "Press de hombros con banda elástica", homeDesc: "Inicio: Postura estable con banda elástica.\nEjecución: Empuja arriba con control y baja lento.\nEspalda: Core firme sin arquear.", homeWeight: "Banda media" },
+    { name: "W-Press con mancuernas ligeras sentado (casa)", tag: "Escápulas / Hombro", exType: "press", desc: "Inicio: Codos pegados a costillas, manos hacia fuera en 'W'.\nEjecución: Rota y empuja arriba manteniendo control.\nEspalda: Espalda recta y sin arquear.", claraWeight: "3-6 kg/lado", homeName: "W-Press con mancuernas ligeras", homeDesc: "Inicio: Posición en 'W' con mancuernas ligeras.\nEjecución: Sube rotando y extendiendo con control.\nEspalda: Postura estable.", homeWeight: "3-6 kg" },
+    { name: "Elevación posterior unilateral en polea baja sin agarre", tag: "Deltoides Posterior", exType: "pull", desc: "Inicio: De lado a la polea baja, ligera inclinación.\nEjecución: Lleva el brazo atrás y arriba con control.\nEspalda: Abdomen firme para proteger lumbar.", claraWeight: "3-7 kg", homeName: "Pájaros unilaterales con mancuerna ligera", homeDesc: "Inicio: Postura estable con ligera inclinación.\nEjecución: Eleva el brazo hacia atrás/afuera con control.\nEspalda: Columna neutra.", homeWeight: "4-6 kg" },
+    { name: "Deslizamiento de antebrazos en pared con banda en muñecas (casa)", tag: "Estabilidad / Hombro", exType: "press", desc: "Inicio: Antebrazos en pared con banda entre muñecas.\nEjecución: Desliza arriba y abajo manteniendo tensión.\nEspalda: Costillas abajo sin arquear lumbar.", claraWeight: "Banda ligera", homeName: "Deslizamiento de antebrazos en pared con banda", homeDesc: "Inicio: Banda en muñecas apoyando antebrazos.\nEjecución: Sube y baja manteniendo tensión suave.\nEspalda: Lumbar neutra.", homeWeight: "Banda ligera" },
+    { name: "Flexiones Pike suaves con rodillas apoyadas / Pike Push-ups modificadas (casa)", tag: "Empuje Hombro", exType: "press", desc: "Inicio: Rodillas apoyadas, cadera elevada en 'V' suave.\nEjecución: Baja la cabeza hacia el suelo y empuja arriba.\nEspalda: Sin forzar cuello ni arquear lumbar.", claraWeight: "Peso corporal", homeName: "Press militar con mancuernas o barra ligera", homeDesc: "Inicio: Peso a altura de hombros, postura firme.\nEjecución: Empuja arriba con control y baja lento.\nEspalda: Abdomen firme sin arquear.", homeWeight: "8-15 kg" }
+  ],
+  crossfit: [
+    { name: "Paseo del granjero bilateral / Farmer's Carry con garrafas o mancuernas (casa)", tag: "Transporte / Agarre", exType: "other", desc: "Inicio: Peso en cada mano, postura erguida.\nEjecución: Camina a pasos cortos y firmes sin balancear.\nEspalda: Hombros atrás y core apretado.", claraWeight: "12-18 kg/lado", homeName: "Paseo del granjero bilateral con mancuernas o discos", homeDesc: "Inicio: Mancuernas o discos en ambas manos.\nEjecución: Camina recto y firme con pasos controlados.\nEspalda: Hombros estables y abdomen apretado.", homeWeight: "12-16 kg/lado" },
+    { name: "Paseo del granjero unilateral / Suitcase Carry (caminar recto sin ladearse, casa)", tag: "Anti-Inclinación", exType: "other", desc: "Inicio: Peso en una sola mano.\nEjecución: Camina recto sin inclinarte hacia el peso.\nEspalda: Faja lateral firme protegiendo la columna.", claraWeight: "12-18 kg", homeName: "Suitcase Carry (paseo unilateral con mancuerna)", homeDesc: "Inicio: Mancuerna en una mano a los lados.\nEjecución: Camina en línea recta sin ladear el tronco.\nEspalda: Core firme y columna alineada.", homeWeight: "12-16 kg" },
+    { name: "Transporte frontal / Front Rack Carry con dos mancuernas o mochila al pecho (casa)", tag: "Resistencia Core", exType: "leg", desc: "Inicio: Carga al frente del pecho/hombros.\nEjecución: Camina con ritmo constante respirando.\nEspalda: No dejes que caiga el pecho ni arquee lumbar.", claraWeight: "10-16 kg", homeName: "Transporte frontal con mancuernas o disco al pecho", homeDesc: "Inicio: Peso sostenido al frente a altura de pecho.\nEjecución: Camina controlado manteniendo el pecho alto.\nEspalda: Abdomen apretado sin arquear.", homeWeight: "10-16 kg" },
+    { name: "Transporte de abrazo / Bear Hug Carry con saco o mochila pesada (casa)", tag: "Fuerza Táctica", exType: "leg", desc: "Inicio: Carga abrazada firmemente al pecho.\nEjecución: Camina a paso firme manteniendo postura.\nEspalda: Espalda estable y core firme.", claraWeight: "12-20 kg", homeName: "Bear Hug Carry con disco o mochila cargada", homeDesc: "Inicio: Disco o mochila abrazada firmemente al pecho.\nEjecución: Camina de forma constante sin perder postura.\nEspalda: Columna neutra.", homeWeight: "12-20 kg" },
+    { name: "Subidas rápidas a escalón o banco bajo / Step-ups (casa)", tag: "Cardio / Piernas", exType: "leg", desc: "Inicio: Escalón o banco bajo estable.\nEjecución: Sube apoyando toda la planta y baja con control.\nEspalda: Torso erguido sin impulsarte con la espalda.", claraWeight: "15-25 reps", homeName: "Step-ups controlados a escalón o apoyo bajo", homeDesc: "Inicio: Escalón o banco estable frente a ti.\nEjecución: Sube apoyando todo el pie y baja controlado.\nEspalda: Torso firme y estable.", homeWeight: "15-25 reps" },
+    { name: "Step-ups laterales alternos en escalón bajo (casa)", tag: "Agilidad Lateral", exType: "leg", desc: "Inicio: Lateral al escalón o apoyo bajo.\nEjecución: Sube lateralmente y baja con control.\nEspalda: Postura equilibrada sin tirones.", claraWeight: "12-16/lado", homeName: "Step-ups laterales alternos con control", homeDesc: "Inicio: Apoyo lateral bajo y firme.\nEjecución: Sube y baja alternando lados sin perder ritmo.\nEspalda: Core activo.", homeWeight: "12-16/lado" },
+    { name: "Step-ups cargando garrafas a los lados (simulando carga táctica, casa)", tag: "Resistencia Carga", exType: "leg", desc: "Inicio: Cargas a los lados, escalón bajo.\nEjecución: Sube y baja con ritmo estable sin balanceos.\nEspalda: Espalda neutra y abdomen apretado.", claraWeight: "8-12 kg/lado", homeName: "Step-ups cargando mancuernas a los lados", homeDesc: "Inicio: Mancuernas a los lados frente al apoyo.\nEjecución: Sube y baja manteniendo torso erguido.\nEspalda: Columna neutra.", homeWeight: "8-12 kg" },
+    { name: "Mountain Climbers lentos y controlados sin rebote de cadera (casa)", tag: "Core / Cardio Bajo Impacto", exType: "core", desc: "Inicio: Plancha alta con manos firmes.\nEjecución: Lleva rodillas al pecho de forma lenta y controlada.\nEspalda: Evita que suba o caiga la cadera.", claraWeight: "20-30 seg", homeName: "Mountain Climbers lentos y controlados en esterilla", homeDesc: "Inicio: Posición de plancha alta.\nEjecución: Lleva rodillas adelante despacio sin rebotar.\nEspalda: Cadera alineada y core firme.", homeWeight: "20-30 seg" },
+    { name: "Mountain Climbers cruzados hacia el codo opuesto (casa)", tag: "Oblicuos / Ritmo", exType: "core", desc: "Inicio: Plancha alta firme.\nEjecución: Lleva rodilla hacia el codo contrario con control.\nEspalda: Sin perder estabilidad de hombros y lumbar.", claraWeight: "16-24 reps", homeName: "Mountain Climbers cruzados controlados", homeDesc: "Inicio: Plancha alta estable.\nEjecución: Cruza rodilla hacia el codo opuesto despacio.\nEspalda: Abdomen apretado sin hundir lumbar.", homeWeight: "16-24 reps" },
+    { name: "Bear Crawl / Gateo del oso hacia adelante (rodillas a ras del suelo, casa)", tag: "Coordinación / Core", exType: "core", desc: "Inicio: Cuadrupedia con rodillas a 2 cm del suelo.\nEjecución: Avanza coordinando mano y pie opuestos.\nEspalda: Mantén espalda plana sin que suba la cadera.", claraWeight: "15-25 seg", homeName: "Bear Crawl hacia adelante (rodillas a ras del suelo)", homeDesc: "Inicio: Cuadrupedia, rodillas apenas despegadas.\nEjecución: Avanza coordinando brazo y pierna opuestos.\nEspalda: Espalda plana y controlada.", homeWeight: "15-25 seg" },
+    { name: "Bear Crawl hacia atrás (casa)", tag: "Control / Hombros", exType: "core", desc: "Inicio: Posición de gateo del oso.\nEjecución: Retrocede despacio manteniendo core firme.\nEspalda: Sin arquear ni hundir zona lumbar.", claraWeight: "15-25 seg", homeName: "Bear Crawl hacia atrás controlado", homeDesc: "Inicio: Cuadrupedia con rodillas bajas.\nEjecución: Retrocede con pasos cortos y firmes.\nEspalda: Core activo y lumbar neutra.", homeWeight: "15-25 seg" },
+    { name: "Bear Crawl lateral (casa)", tag: "Estabilidad Lateral", exType: "core", desc: "Inicio: Posición de oso.\nEjecución: Desplázate lateralmente con pasos cortos.\nEspalda: Cadera y espalda estables.", claraWeight: "15-25 seg", homeName: "Bear Crawl lateral en esterilla", homeDesc: "Inicio: Cuadrupedia con rodillas a ras.\nEjecución: Camina lateralmente manteniendo control.\nEspalda: Tronco estable.", homeWeight: "15-25 seg" },
+    { name: "Crab Walk / Caminata del cangrejo (casa)", tag: "Tríceps / Glúteo", exType: "leg", desc: "Inicio: Sentada con manos atrás y cadera elevada.\nEjecución: Camina hacia delante o atrás con control.\nEspalda: Evita hiperextender la zona lumbar.", claraWeight: "20-30 seg", homeName: "Puente de glúteo con marcha o elevación alterna", homeDesc: "Inicio: Tumbada boca arriba en puente de glúteo.\nEjecución: Alterna elevar pies sin perder altura de cadera.\nEspalda: Sin forzar lumbar.", homeWeight: "20-30 seg" },
+    { name: "Thrusters ligeros con mancuernas o botellas (sentadilla a silla + empuje, casa)", tag: "Metabólico / Total", exType: "leg", desc: "Inicio: Mancuernas/pesos ligeros a altura de hombros.\nEjecución: Baja en sentadilla controlada y empuja arriba al subir.\nEspalda: Mantén abdomen firme para no arquear lumbar.", claraWeight: "6-10 kg/lado", homeName: "Thrusters ligeros con mancuernas o barra ligera", homeDesc: "Inicio: Peso a altura de hombros, pies ancho de cadera.\nEjecución: Sentadilla controlada y empuje arriba fluido.\nEspalda: Core apretado sin arquear.", homeWeight: "8-12 kg" },
+    { name: "Wall Balls modificados con balón medicinal o almohadón pesado contra pared (casa)", tag: "Cardio / Piernas", exType: "leg", desc: "Inicio: Sujeta el peso/balón al frente.\nEjecución: Baja en sentadilla y sube extendiendo brazos.\nEspalda: Espalda neutra y ritmo controlado.", claraWeight: "12-20 reps", homeName: "Sentadilla Goblet + empuje frontal con disco o mancuerna", homeDesc: "Inicio: Disco o mancuerna al frente.\nEjecución: Sentadilla controlada y empuje al frente/arriba.\nEspalda: Columna neutra.", homeWeight: "10-15 reps" },
+    { name: "Burpee modificado sin salto ni impacto (bajar paso a paso a plancha y subir, casa)", tag: "Acondicionamiento Sin Impacto", exType: "core", desc: "Inicio: De pie con espacio libre.\nEjecución: Apoya manos, lleva pies atrás paso a paso y sube.\nEspalda: Sin impacto ni caída brusca de cadera.", claraWeight: "8-12 reps", homeName: "Burpee modificado sin salto (paso a paso a plancha)", homeDesc: "Inicio: De pie, manos al suelo con control.\nEjecución: Lleva pies atrás uno a uno a plancha y vuelve.\nEspalda: Cadera alineada sin caer.", homeWeight: "8-12 reps" },
+    { name: "Burpee elevado apoyando manos en sofá o silla (casa)", tag: "Cardio Adaptado", exType: "press", desc: "Inicio: Manos apoyadas en superficie firme y estable.\nEjecución: Lleva pies atrás a plancha, vuelve y ponte de pie.\nEspalda: Mantén cuerpo firme sin hundir cadera.", claraWeight: "10-15 reps", homeName: "Burpee elevado apoyando manos en superficie firme", homeDesc: "Inicio: Manos en apoyo firme y estable.\nEjecución: Transición a plancha y regreso sin impacto.\nEspalda: Core firme todo el gesto.", homeWeight: "10-15 reps" },
+    { name: "Shadow Boxing / Boxeo de sombra rápido con pesas de 0.5 kg o botellas (casa)", tag: "Ritmo / Hombros", exType: "press", desc: "Inicio: Guardia cómoda, rodillas ligeramente flexionadas.\nEjecución: Lanza combinaciones rápidas y controladas.\nEspalda: Evita tirones bruscos de espalda o cuello.", claraWeight: "30-45 seg", homeName: "Shadow Boxing con cargas ligeras o sin peso", homeDesc: "Inicio: Guardia estable con ligera flexión.\nEjecución: Combinaciones rápidas y controladas.\nEspalda: Tronco firme y ágil.", homeWeight: "30-45 seg" },
+    { name: "Golpes de velocidad con banda elástica anclada detrás / Band Punches (casa)", tag: "Velocidad / Empuje", exType: "press", desc: "Inicio: Banda fijada detrás, manos al frente.\nEjecución: Lanza empujes rápidos alternos con control.\nEspalda: Core firme para mantener estabilidad.", claraWeight: "20-30 seg", homeName: "Band Punches con banda elástica", homeDesc: "Inicio: Banda fijada detrás, posición atlética.\nEjecución: Empujes rápidos y controlados alternos.\nEspalda: Abdomen apretado.", homeWeight: "20-30 seg" },
+    { name: "Remo rápido con banda elástica en intervalos de 30 segundos (simulación SkiErg/Row, casa)", tag: "Cardio / Tracción", exType: "pull", desc: "Inicio: Banda sujeta, postura firme.\nEjecución: Tracciona a ritmo vivo durante 30 segundos.\nEspalda: Mantén espalda neutra sin balancear.", claraWeight: "30 seg trabajo", homeName: "Remo con banda elástica en intervalos de 30 seg", homeDesc: "Inicio: Banda fijada al frente, ligera bisagra.\nEjecución: Intervalos de 30 seg tirando con ritmo y control.\nEspalda: Espalda neutra.", homeWeight: "30 seg trabajo" },
+    { name: "Simulación de SkiErg de rodillas con banda elástica anclada arriba (casa)", tag: "Resistencia Tracción", exType: "pull", desc: "Inicio: De rodillas frente a banda fijada arriba.\nEjecución: Tira de brazos hacia abajo activando dorsal/core.\nEspalda: Abdomen apretado sin arquear zona lumbar.", claraWeight: "20-30 seg", homeName: "Tracción descendente con banda elástica o mancuernas", homeDesc: "Inicio: Postura firme y estable.\nEjecución: Lleva brazos abajo con ritmo constante.\nEspalda: Zona lumbar neutra.", homeWeight: "20-30 seg" },
+    { name: "Empuje de trineo simulado / Wall Drive (empujar pared con máxima fuerza y piernas activas, casa)", tag: "Fuerza / Piernas", exType: "leg", desc: "Inicio: Antebrazos o manos contra pared firme, cuerpo inclinado.\nEjecución: Empuja la pared con piernas y core activados.\nEspalda: Línea recta sin hundir ni arquear lumbar.", claraWeight: "3 x 15-20 seg", homeName: "Wall Drive (empuje isométrico contra pared)", homeDesc: "Inicio: Apoyo firme contra pared, piernas activas.\nEjecución: Empuja con fuerza controlada manteniendo alineación.\nEspalda: Core bloqueado y espalda neutra.", homeWeight: "3 x 15-20 seg" },
+    { name: "Arrastre de toalla cargada con libros o garrafas por el suelo (casa)", tag: "Arrastre / Agarre", exType: "pull", desc: "Inicio: Carga sobre toalla en suelo liso.\nEjecución: Tira o arrastra con pasos firmes y controlados.\nEspalda: Mantén espalda neutra y pierna activa.", claraWeight: "10-15 kg", homeName: "Arrastre de carga con toalla o paseo del granjero", homeDesc: "Inicio: Carga estable en suelo o manos.\nEjecución: Avanza con tracción firme y postura controlada.\nEspalda: Zona lumbar protegida.", homeWeight: "10-15 kg" },
+    { name: "Jumping Jacks sin impacto / Step Jacks (abriendo un pie a la vez, casa)", tag: "Cardio Sin Impacto", exType: "leg", desc: "Inicio: De pie con postura cómoda.\nEjecución: Abre un pie a un lado y sube brazos, luego al otro.\nEspalda: Sin salto para proteger articulaciones y columna.", claraWeight: "30-45 seg", homeName: "Step Jacks (sin impacto)", homeDesc: "Inicio: De pie, ritmo coordinado.\nEjecución: Alterna pasos laterales con movimiento de brazos.\nEspalda: Sin impacto ni tirones.", homeWeight: "30-45 seg" },
+    { name: "Marcha rápida con rodillas altas en el sitio sin saltar / High Knee March (casa)", tag: "Ritmo / Cadera", exType: "leg", desc: "Inicio: De pie con postura erguida.\nEjecución: Sube rodillas alternas a buen ritmo sin saltar.\nEspalda: Core firme sin inclinarte atrás.", claraWeight: "30-45 seg", homeName: "High Knee March (marcha rápida sin salto)", homeDesc: "Inicio: De pie, abdomen activo.\nEjecución: Eleva rodillas alternas con ritmo y control.\nEspalda: Postura erguida.", homeWeight: "30-45 seg" },
+    { name: "Patinadores sin salto / Step Skaters amplios y rápidos (casa)", tag: "Lateral / Resistencia", exType: "leg", desc: "Inicio: Espacio lateral libre.\nEjecución: Da pasos amplios y rápidos sin dar saltos.\nEspalda: Controla la bajada sin redondear espalda.", claraWeight: "30-45 seg", homeName: "Step Skaters (pasos laterales amplios sin salto)", homeDesc: "Inicio: Posición cómoda con espacio lateral.\nEjecución: Desplazamientos amplios y controlados a buen ritmo.\nEspalda: Pecho alto y estable.", homeWeight: "30-45 seg" },
+    { name: "Arrancada unilateral desde silla / Elevated Dumbbell Snatch ligero sin bajar al suelo (casa)", tag: "Potencia Controlada", exType: "leg", desc: "Inicio: Mancuerna ligera a altura de rodilla/silla.\nEjecución: Extiende piernas y lleva el peso arriba con control.\nEspalda: Evita bajar al suelo y mantén lumbar neutra.", claraWeight: "5-8 kg", homeName: "Snatch / tirón controlado con mancuerna ligera", homeDesc: "Inicio: Mancuerna ligera a altura media.\nEjecución: Extiende cadera y sube con control sin tirones.\nEspalda: Espalda neutra.", homeWeight: "6-9 kg" },
+    { name: "Cargada y empuje / Clean & Press ligero desde altura de rodillas con mancuernas (casa)", tag: "Coordinación Total", exType: "press", desc: "Inicio: Mancuernas a altura de rodillas/muslos.\nEjecución: Lleva a hombros y empuja arriba con control.\nEspalda: Abdomen apretado para proteger lumbar.", claraWeight: "6-10 kg/lado", homeName: "Clean & Press ligero con mancuernas o barra", homeDesc: "Inicio: Peso desde altura de rodillas/muslos.\nEjecución: Lleva a hombros y empuja arriba con fluidez.\nEspalda: Columna neutra y core firme.", homeWeight: "8-14 kg" },
+    { name: "Plancha con arrastre de objeto de un lado a otro / Plank Pull-Through (casa)", tag: "Core / Anti-Rotación", exType: "core", desc: "Inicio: Plancha alta con peso o mancuerna a un lado.\nEjecución: Pasa el objeto al otro lado con la mano opuesta.\nEspalda: Cadera firme sin que rote la cintura.", claraWeight: "6-10 kg", homeName: "Plank Pull-Through en esterilla", homeDesc: "Inicio: Plancha alta con mancuerna o disco al lado.\nEjecución: Pasa el peso al otro lado sin girar cadera.\nEspalda: Zona lumbar estable.", homeWeight: "6-10 kg" },
+    { name: "Circuito de transición táctico: levantarse del suelo desde posición tumbada sin usar impulso lumbar (5 veces por lado, casa)", tag: "Movilidad Táctica", exType: "core", desc: "Inicio: Tumbada en el suelo.\nEjecución: Apoya lado/pierna y ponte de pie con control.\nEspalda: Evita tirones o impulsos bruscos de lumbar.", claraWeight: "5/lado", homeName: "Transición controlada del suelo a pie (5 reps/lado)", homeDesc: "Inicio: Tumbada en esterilla.\nEjecución: Incorporación controlada apoyando extremidades.\nEspalda: Sin impulso brusco de zona lumbar.", homeWeight: "5/lado" }
+  ]
 };
+
+function getExerciseForUser(grpKey, index, forHomeUser) {
+  var list = UNIFIED_EXERCISE_CATALOG[grpKey] || UNIFIED_EXERCISE_CATALOG.espalda;
+  var base = list[index % list.length];
+  var idSuffix = "_" + grpKey + "_" + (index + 1);
+
+  if (forHomeUser) {
+    return {
+      id: "home" + idSuffix,
+      name: base.homeName || base.name,
+      tag: base.tag + " · Casa",
+      exType: base.exType || "other",
+      desc: base.homeDesc || base.desc,
+      defaultWeight: base.homeWeight || base.claraWeight || "8-12 kg"
+    };
+  }
+
+  return {
+    id: "clara" + idSuffix,
+    name: base.name,
+    tag: base.tag,
+    exType: base.exType || "other",
+    desc: base.desc,
+    defaultWeight: base.claraWeight || "10-15 kg"
+  };
+}
 
 /* =========================================================
    REGISTRO DE CARGAS PARA EVALUACIÓN EN PROGRESOS
@@ -1294,7 +1560,7 @@ function clearWorkoutProgressHistory(userKey) {
 }
 
 /* =========================================================
-   GENERADOR DE 80 RUTINAS DIFERENTES POR GRUPO MUSCULAR
+   GENERADOR DE VARIACIONES DE EJERCICIOS (30 POR GRUPO)
    ========================================================= */
 
 var VARIANT_PACING_MODES = [
@@ -1305,11 +1571,11 @@ var VARIANT_PACING_MODES = [
   { name: "Densidad Ligera", note: "Descansos breves de 45-60 seg manteniendo forma." }
 ];
 
-function buildVariantRoutineFromList(sourceList, fallbackList, grpKey, variantNum, idPrefix) {
-  var list = (Array.isArray(sourceList) && sourceList.length > 0) ? sourceList : fallbackList;
+function buildVariantRoutineForGroup(grpKey, variantNum, forHomeUser) {
+  var list = UNIFIED_EXERCISE_CATALOG[grpKey] || UNIFIED_EXERCISE_CATALOG.espalda;
   var safeVariant = ((variantNum - 1) % ROUTINES_PER_GROUP_COUNT) + 1;
   var pacing = VARIANT_PACING_MODES[(safeVariant - 1) % VARIANT_PACING_MODES.length];
-  var countToPick = Math.min(list.length, 4 + ((safeVariant + grpKey.length) % 3));
+  var countToPick = 5 + ((safeVariant + grpKey.length) % 2);
   var step = 1 + (safeVariant % Math.max(1, list.length - 1));
   var startIdx = (safeVariant * 3 + grpKey.length) % list.length;
 
@@ -1322,13 +1588,13 @@ function buildVariantRoutineFromList(sourceList, fallbackList, grpKey, variantNu
     var idx = cursor % list.length;
     if (!usedIdx[idx]) {
       usedIdx[idx] = true;
-      var baseEx = list[idx];
+      var baseEx = getExerciseForUser(grpKey, idx, !!forHomeUser);
       picked.push({
-        id: baseEx.id + "_" + idPrefix + "_v" + safeVariant,
-        name: baseEx.name + " · Variación #" + safeVariant,
+        id: baseEx.id + "_v" + safeVariant,
+        name: baseEx.name,
         tag: baseEx.tag + " · " + pacing.name,
-        anim: baseEx.anim,
-        desc: baseEx.desc + " (" + pacing.note + ")",
+        exType: baseEx.exType || "other",
+        desc: baseEx.desc + "\nRitmo: " + pacing.note,
         defaultWeight: baseEx.defaultWeight
       });
     }
@@ -1339,16 +1605,11 @@ function buildVariantRoutineFromList(sourceList, fallbackList, grpKey, variantNu
   return picked;
 }
 
-function buildVariantRoutineForGroup(grpKey, variantNum) {
-  var dbYo = EXERCISE_DATABASE.yo;
-  return buildVariantRoutineFromList(dbYo[grpKey], dbYo.espalda, grpKey, variantNum, "ale");
-}
-
 function getGeneratedExercisesForSelectedGroups() {
   var groupsToUse = (selectedGroups && selectedGroups.length > 0) ? selectedGroups : ["espalda"];
   var combined = [];
   for (var i = 0; i < groupsToUse.length; i++) {
-    combined = combined.concat(buildVariantRoutineForGroup(groupsToUse[i], currentRoutineVariant));
+    combined = combined.concat(buildVariantRoutineForGroup(groupsToUse[i], currentRoutineVariant, true));
   }
   return combined;
 }
@@ -1360,22 +1621,18 @@ function generateNewDynamicRoutine() {
 }
 
 function getClaraLocationPool() {
-  var claraDb = EXERCISE_DATABASE.clara;
-  return (currentWorkoutLocation === "casa") ? claraDb.casa : claraDb.gym;
-}
-
-function buildClaraVariantRoutineForGroup(grpKey, variantNum) {
-  var locPool = getClaraLocationPool();
-  var fallback = locPool.espalda || locPool.piernas || EXERCISE_DATABASE.yo.espalda;
-  var sourceList = locPool[grpKey] || fallback;
-  return buildVariantRoutineFromList(sourceList, fallback, grpKey, variantNum, "clara_" + currentWorkoutLocation);
+  if (currentWorkoutLocation === "casa") {
+    return { info: "Enfoque Clara (En Casa): Adaptación con mancuernas, gomas, discos y esterilla cuidando lumbar y zona operada." };
+  }
+  return { info: "Enfoque Clara (Gimnasio): Catálogo unificado de 30 ejercicios por grupo con enfoque operativo y protección lumbar." };
 }
 
 function getClaraGeneratedExercisesForSelectedGroups() {
   var groupsToUse = (claraSelectedGroups && claraSelectedGroups.length > 0) ? claraSelectedGroups : ["espalda"];
+  var forHome = (currentWorkoutLocation === "casa");
   var combined = [];
   for (var i = 0; i < groupsToUse.length; i++) {
-    combined = combined.concat(buildClaraVariantRoutineForGroup(groupsToUse[i], claraRoutineVariant));
+    combined = combined.concat(buildVariantRoutineForGroup(groupsToUse[i], claraRoutineVariant, forHome));
   }
   return combined;
 }
@@ -1523,7 +1780,7 @@ function renderWorkoutDuelSection() {
       }).join("");
 
   var histHtml = d.history.length === 0
-    ? "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Los puntos se suman automáticamente cuando registráis sesiones o completáis la racha semanal.</p>"
+    ? "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Los puntos se suman automáticamente en Supabase al registrar entrenos.</p>"
     : d.history.slice(0, 12).map(function(entry, idx) {
         return "<div class=\"history-item-card\" style=\"margin-bottom:0.4rem;\">" +
                  "<div class=\"history-item-top\">" +
@@ -1542,7 +1799,7 @@ function renderWorkoutDuelSection() {
         "<h3 style=\"font-size:1rem; color:var(--accent);\">⚔️ Reto de Entrenamiento · Alejandra vs Clara</h3>" +
         "<span style=\"font-size:0.76rem; font-weight:700; color:#fbbf24;\">" + leaderText + "</span>" +
       "</div>" +
-      "<p style=\"font-size:0.74rem; color:var(--text-muted); margin-top:0.25rem;\">" + escapeAttr(curWkInfo.label) + " en curso · Estado actual: <b>" + escapeAttr(computeWeekWinnerLabel(curWkBucket.yoPts, curWkBucket.claraPts)) + "</b> (🟢 +20, 🟡 +15, 🔴 +12 · Racha semanal 3 días: +10 pts).</p>" +
+      "<p style=\"font-size:0.74rem; color:var(--text-muted); margin-top:0.25rem;\">" + escapeAttr(curWkInfo.label) + " en curso · Estado actual: <b>" + escapeAttr(computeWeekWinnerLabel(curWkBucket.yoPts, curWkBucket.claraPts)) + "</b> (🟢 +20, 🟡 +15, 🔴 +12 · Racha semanal: +10 pts).</p>" +
       "<div style=\"display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-top:0.75rem;\">" +
         "<div style=\"padding:0.65rem; border-radius:10px; background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.35);\">" +
           "<div style=\"font-size:0.8rem; color:var(--text-muted);\">Alejandra</div>" +
@@ -1655,7 +1912,7 @@ function renderWorkoutSubmodules(container) {
 }
 
 /* ---------------------------------------------------------
-   MÓDULO DE CLARA (SELECCIÓN DE GRUPOS + GIMNASIO / CASA)
+   MÓDULO DE CLARA (CATÁLOGO DE 30 x GRUPO + GIMNASIO / CASA)
    --------------------------------------------------------- */
 function renderClaraWorkoutModule(container) {
   var streakInfo = evaluateWeeklyStreakState("clara");
@@ -1664,12 +1921,12 @@ function renderClaraWorkoutModule(container) {
   var userPinMap = toggledPins.clara || {};
 
   var groupsInfo = [
-    { key: "espalda", label: "Espalda / Tracción 🏋️‍♀️" },
-    { key: "piernas", label: "Piernas & Glúteos 🦵" },
-    { key: "pecho", label: "Pecho / Empuje 🧘‍♀️" },
-    { key: "hombros", label: "Hombros 🛡️" },
-    { key: "core", label: "Core & Protección 🧘" },
-    { key: "funcional", label: "Cardio / Funcional 🔥" }
+    { key: "espalda", label: "Espalda / Tracción (30)" },
+    { key: "pecho", label: "Pecho / Empuje (30)" },
+    { key: "core", label: "Core & Protección (30)" },
+    { key: "piernas", label: "Piernas & Glúteos (30)" },
+    { key: "hombros", label: "Hombros (30)" },
+    { key: "crossfit", label: "CrossFit / HYROX Casa (30)" }
   ];
 
   var html = '' +
@@ -1699,7 +1956,7 @@ function renderClaraWorkoutModule(container) {
   }
 
   html += '</div>' +
-          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateClaraDynamicRoutine()">⚡ Generar Nueva Rutina Variada (Variación #' + claraRoutineVariant + ' de ' + ROUTINES_PER_GROUP_COUNT + ')</button>' +
+          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateClaraDynamicRoutine()">⚡ Variación / Cambiar ejercicios</button>' +
         '</div>' +
 
     '<div class="rewards-card">' +
@@ -1725,12 +1982,13 @@ function renderClaraWorkoutModule(container) {
 
   var generatedExercises = getClaraGeneratedExercisesForSelectedGroups();
   var locBadge = (currentWorkoutLocation === "casa") ? "En Casa" : "Gimnasio";
-  html += '<div style="margin-bottom:0.5rem; font-weight:700; font-size:0.9rem;">Rutina ' + locBadge + ' · Variación #' + claraRoutineVariant + ' / ' + ROUTINES_PER_GROUP_COUNT + ' (' + generatedExercises.length + ' Ejercicios)</div>';
+  html += '<div style="margin-bottom:0.5rem; font-weight:700; font-size:0.9rem;">Rutina ' + locBadge + ' (' + generatedExercises.length + ' ejercicios)</div>';
 
   for (var j = 0; j < generatedExercises.length; j++) {
     var ex = generatedExercises[j];
     var isDone = !!checkedExercises[ex.id];
     var savedW = workoutUserWeights[ex.id] || ex.defaultWeight || "";
+    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other");
 
     html += '<div class="exercise-card" style="' + (isDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
@@ -1740,8 +1998,8 @@ function renderClaraWorkoutModule(container) {
                 '</div>' +
                 '<span class="ex-tag">' + escapeAttr(ex.tag) + '</span>' +
               '</div>' +
-              '<div class="ex-anim">' + escapeAttr(ex.anim) + '</div>' +
-              '<div class="ex-details">' + escapeAttr(ex.desc) + '</div>' +
+              '<div class="ex-anim" style="padding:0.4rem; min-height:98px;">' + svgAnim + '</div>' +
+              '<div class="ex-details" style="white-space:pre-line; line-height:1.45;">' + escapeAttr(ex.desc) + '</div>' +
               '<div class="ex-inputs-row" style="margin-top:0.5rem;">' +
                 '<span style="font-size:0.78rem; color:var(--text-muted);">Kilos / Carga usada: </span>' +
                 '<input type="text" class="ex-input" value="' + escapeAttr(savedW) + '" placeholder="Ej. 12 kg" onchange="saveExerciseUserWeight(\'' + ex.id + '\', this.value)">' +
@@ -1763,7 +2021,7 @@ function renderClaraWorkoutModule(container) {
 }
 
 /* ---------------------------------------------------------
-   MÓDULO DE ALEJANDRA (SELECCIÓN DE GRUPOS + SIN RODILLO)
+   MÓDULO DE ALEJANDRA (MISMO CATÁLOGO DE 30 x GRUPO ADAPTADO A CASA)
    --------------------------------------------------------- */
 function renderAlejandraWorkoutModule(container) {
   var streakInfo = evaluateWeeklyStreakState("yo");
@@ -1771,12 +2029,12 @@ function renderAlejandraWorkoutModule(container) {
   var userPinMap = toggledPins.yo || {};
 
   var groupsInfo = [
-    { key: "espalda", label: "Espalda / Tracción 🏋️‍♀️" },
-    { key: "piernas", label: "Piernas & Glúteos 🦵" },
-    { key: "pecho", label: "Pecho / Empuje 🧘‍♀️" },
-    { key: "hombros", label: "Hombros 🛡️" },
-    { key: "core", label: "Core & Protección 🧘" },
-    { key: "crossfit", label: "CrossFit / HYROX Casa 🔥" }
+    { key: "espalda", label: "Espalda / Tracción (30)" },
+    { key: "pecho", label: "Pecho / Empuje (30)" },
+    { key: "core", label: "Core & Protección (30)" },
+    { key: "piernas", label: "Piernas & Glúteos (30)" },
+    { key: "hombros", label: "Hombros (30)" },
+    { key: "crossfit", label: "CrossFit / HYROX Casa (30)" }
   ];
 
   var html = '' +
@@ -1784,7 +2042,7 @@ function renderAlejandraWorkoutModule(container) {
 
     '<div class="battle-header-card" style="background: linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(16,185,129,0.2) 100%); border-color: #34d399;">' +
       '<h3 style="font-size:1.1rem; margin-bottom:0.2rem;">Plan de Entrenamiento - Alejandra</h3>' +
-      '<p style="font-size:0.75rem; color:var(--text-muted);">80 rutinas por grupo muscular en casa (mancuernas, barra, straps y discos). Sin rodillo.</p>' +
+      '<p style="font-size:0.75rem; color:var(--text-muted);">Mismo catálogo de 30 ejercicios por grupo adaptado a casa (mancuernas, barra, straps, discos y gomas; sin rodillo).</p>' +
     '</div>' +
 
     '<div class="card" style="margin-bottom:0.75rem;">' +
@@ -1801,7 +2059,7 @@ function renderAlejandraWorkoutModule(container) {
   }
 
   html += '</div>' +
-          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateNewDynamicRoutine()">⚡ Generar Nueva Rutina Variada (Variación #' + currentRoutineVariant + ' de ' + ROUTINES_PER_GROUP_COUNT + ')</button>' +
+          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateNewDynamicRoutine()">⚡ Variación / Cambiar ejercicios</button>' +
         '</div>' +
 
     '<div class="rewards-card">' +
@@ -1826,12 +2084,13 @@ function renderAlejandraWorkoutModule(container) {
   html += '</div></div>';
 
   var generatedExercises = getGeneratedExercisesForSelectedGroups();
-  html += '<div style="margin-bottom:0.5rem; font-weight:700; font-size:0.9rem;">Rutina Variación #' + currentRoutineVariant + ' / ' + ROUTINES_PER_GROUP_COUNT + ' (' + generatedExercises.length + ' Ejercicios)</div>';
+  html += '<div style="margin-bottom:0.5rem; font-weight:700; font-size:0.9rem;">Rutina seleccionada (' + generatedExercises.length + ' ejercicios)</div>';
 
   for (var k = 0; k < generatedExercises.length; k++) {
     var exAle = generatedExercises[k];
     var isExDone = !!checkedExercises[exAle.id];
     var currentW = workoutUserWeights[exAle.id] || exAle.defaultWeight || "";
+    var svgAnimAle = getExerciseVisualAnimationSVG(exAle.exType || "other");
 
     html += '<div class="exercise-card" style="' + (isExDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
@@ -1841,8 +2100,8 @@ function renderAlejandraWorkoutModule(container) {
                 '</div>' +
                 '<span class="ex-tag">' + escapeAttr(exAle.tag) + '</span>' +
               '</div>' +
-              '<div class="ex-anim">' + escapeAttr(exAle.anim) + '</div>' +
-              '<div class="ex-details">' + escapeAttr(exAle.desc) + '</div>' +
+              '<div class="ex-anim" style="padding:0.4rem; min-height:98px;">' + svgAnimAle + '</div>' +
+              '<div class="ex-details" style="white-space:pre-line; line-height:1.45;">' + escapeAttr(exAle.desc) + '</div>' +
               '<div class="ex-inputs-row" style="margin-top:0.5rem;">' +
                 '<span style="font-size:0.78rem; color:var(--text-muted);">Carga/Peso Usado: </span>' +
                 '<input type="text" class="ex-input" value="' + escapeAttr(currentW) + '" placeholder="Ej. 10 kg" onchange="saveExerciseUserWeight(\'' + exAle.id + '\', this.value)">' +
@@ -1932,6 +2191,16 @@ function switchWorkoutLocation(loc) {
 function logWorkoutSession(statusText) {
   var userLogs = workoutLogs[currentUser] || [];
   var todayStr = new Date().getDate() + "/" + (new Date().getMonth() + 1);
+
+  var alreadyLoggedToday = userLogs.some(function(log) {
+    return log.date === todayStr;
+  });
+
+  if (alreadyLoggedToday) {
+    var confirmSecond = confirm("Ya has registrado un entrenamiento hoy (" + todayStr + "). ¿Quieres guardar otro registro adicional?");
+    if (!confirmSecond) return;
+  }
+
   var locLabel = (currentWorkoutLocation === "casa") ? "Casa" : "Gimnasio";
   var zoneLabel = currentUser === 'clara'
     ? ("Fuerza Clara (" + locLabel + ") · Var. #" + claraRoutineVariant)

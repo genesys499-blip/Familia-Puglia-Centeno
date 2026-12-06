@@ -14,6 +14,8 @@ var vocalTechIdx = 0;
 var vocalPlayIdx = 0;
 var expandedSongId = null;
 var editingSongId = null;
+var readingSongId = null;
+var lyricsFontRem = 1.15;
 
 var LOCAL_BOOK_FALLBACKS = [
   { title: "Caperucita Roja", author: "Hermanos Grimm / Charles Perrault", genre: "Cuento Clásico", cover: "" },
@@ -387,6 +389,8 @@ function switchBiblioTab(tab) {
   activeBiblioTab = tab;
   pinFeedbackMessage = "";
   pinSearchQuery = "";
+  readingSongId = null;
+  editingSongId = null;
   renderBibliotecaModule(document.getElementById("seccion-dinamica"));
 }
 
@@ -935,85 +939,56 @@ function escapeHtmlBasic(str) {
 }
 
 function openSongLyricsPage(songId) {
-  var song = null;
+  var found = null;
   for (var i = 0; i < biblioMusic.length; i++) {
     if (biblioMusic[i].id === songId) {
-      song = biblioMusic[i];
+      found = biblioMusic[i];
       break;
     }
   }
-  if (!song) return;
+  if (!found) return;
+  readingSongId = songId;
+  editingSongId = null;
+  renderBiblioSubcontent();
+}
 
-  var win = window.open("", "_blank");
-  if (!win) {
-    alert("Permite las ventanas emergentes en el navegador para abrir la letra en una página nueva.");
-    return;
-  }
+function closeSongLyricsReader() {
+  readingSongId = null;
+  renderBiblioSubcontent();
+}
 
-  var safeTitle = escapeHtmlBasic(song.title || "Canción");
-  var safeArtist = escapeHtmlBasic(song.artist || "");
-  var safeKey = escapeHtmlBasic(song.key || "");
-  var safeChords = escapeHtmlBasic(song.chords || "");
-  var safeNotes = escapeHtmlBasic(song.notes || "");
+function adjustLyricsFontSize(delta) {
+  lyricsFontRem = Math.max(0.85, Math.min(2.2, Math.round((lyricsFontRem + delta) * 100) / 100));
+  renderBiblioSubcontent();
+}
+
+function renderSongLyricsInAppView(song) {
   var rawLyrics = (song.fullLyrics && String(song.fullLyrics).trim())
     ? String(song.fullLyrics)
-    : "Aún no hay letra añadida para esta canción.\n\nVuelve a la Biblioteca, pulsa 'Editar letra' y pega aquí la letra completa.";
-  var safeLyrics = escapeHtmlBasic(rawLyrics);
+    : "Aún no hay letra añadida para esta canción.\n\nVuelve al cancionero, pulsa 'Editar letra' y pega aquí la letra completa.";
 
-  var docHtml = '<!DOCTYPE html>' +
-    '<html lang="es">' +
-    '<head>' +
-      '<meta charset="UTF-8">' +
-      '<meta name="viewport" content="width=device-width, initial-scale=1.0">' +
-      '<title>' + safeTitle + ' — Letra</title>' +
-      '<style>' +
-        'body { margin:0; padding:2rem 1.5rem 4rem; background:#14091d; color:#fef08a; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }' +
-        '.wrap { max-width:780px; margin:0 auto; }' +
-        '.top-bar { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; flex-wrap:wrap; border-bottom:1px solid rgba(244,114,182,0.35); padding-bottom:1rem; margin-bottom:1.5rem; }' +
-        'h1 { margin:0 0 0.25rem; font-size:1.7rem; color:#f472b6; }' +
-        '.artist { color:#cbd5e1; font-size:0.95rem; }' +
-        '.meta { display:flex; gap:0.6rem; flex-wrap:wrap; margin-top:0.6rem; font-size:0.85rem; }' +
-        '.pill { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:999px; padding:0.25rem 0.7rem; color:#34d399; font-family:monospace; }' +
-        '.controls { display:flex; gap:0.45rem; }' +
-        'button { background:#2a133b; color:#fef08a; border:1px solid #f472b6; border-radius:8px; padding:0.45rem 0.75rem; font-size:0.85rem; font-weight:700; cursor:pointer; }' +
-        'button:hover { background:#3b1952; }' +
-        '.notes { background:rgba(255,255,255,0.05); border-left:3px solid #fbbf24; padding:0.65rem 0.9rem; border-radius:6px; color:#f8fafc; font-style:italic; margin-bottom:1.5rem; font-size:0.95rem; }' +
-        '#lyrics { font-size:1.25rem; line-height:1.95; white-space:pre-line; word-break:break-word; color:#fef9c3; }' +
-        '@media print { .controls { display:none; } body { background:#fff; color:#111; } #lyrics { color:#111; } .pill { color:#111; border-color:#999; } }' +
-      '</style>' +
-    '</head>' +
-    '<body>' +
-      '<div class="wrap">' +
-        '<div class="top-bar">' +
-          '<div>' +
-            '<h1>' + safeTitle + '</h1>' +
-            (safeArtist ? '<div class="artist">' + safeArtist + '</div>' : '') +
-            '<div class="meta">' +
-              (safeKey ? '<span class="pill">Tonalidad: ' + safeKey + '</span>' : '') +
-              (safeChords && safeChords !== '-' ? '<span class="pill">Acordes: ' + safeChords + '</span>' : '') +
-            '</div>' +
-          '</div>' +
-          '<div class="controls">' +
-            '<button onclick="changeSize(-0.12)">A-</button>' +
-            '<button onclick="changeSize(0.12)">A+</button>' +
-          '</div>' +
-        '</div>' +
-        (safeNotes ? '<div class="notes">📝 ' + safeNotes + '</div>' : '') +
-        '<div id="lyrics">' + safeLyrics + '</div>' +
-      '</div>' +
-      '<script>' +
-        'var currentRem = 1.25;' +
-        'function changeSize(delta) {' +
-          'currentRem = Math.max(0.9, Math.min(2.4, Math.round((currentRem + delta) * 100) / 100));' +
-          'document.getElementById("lyrics").style.fontSize = currentRem + "rem";' +
-        '}' +
-      '<\/script>' +
-    '</body>' +
-    '</html>';
-
-  win.document.open();
-  win.document.write(docHtml);
-  win.document.close();
+  return "" +
+    "<div class=\"card\" style=\"border-color:#f472b6; background:rgba(20,9,29,0.78); margin-bottom:1rem;\">" +
+      "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;\">" +
+        "<button class=\"btn-secondary\" onclick=\"closeSongLyricsReader()\">← Volver al cancionero</button>" +
+        "<div style=\"display:flex; gap:0.35rem; align-items:center;\">" +
+          "<button class=\"btn-secondary\" onclick=\"adjustLyricsFontSize(-0.12)\">A-</button>" +
+          "<button class=\"btn-secondary\" onclick=\"adjustLyricsFontSize(0.12)\">A+</button>" +
+        "</div>" +
+      "</div>" +
+      "<h4 style=\"color:#f472b6; font-size:1.15rem; margin-bottom:0.15rem;\">" + escapeHtmlBasic(song.title || "Canción") + "</h4>" +
+      (song.artist ? "<div style=\"font-size:0.8rem; color:var(--text-muted); margin-bottom:0.5rem;\">" + escapeHtmlBasic(song.artist) + "</div>" : "") +
+      "<div style=\"display:flex; gap:0.45rem; flex-wrap:wrap; margin-bottom:0.65rem;\">" +
+        (song.key ? "<span style=\"font-size:0.72rem; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:999px; padding:0.2rem 0.6rem; color:#34d399; font-family:monospace;\">Tonalidad: " + escapeHtmlBasic(song.key) + "</span>" : "") +
+        (song.chords && song.chords !== "-" ? "<span style=\"font-size:0.72rem; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); border-radius:999px; padding:0.2rem 0.6rem; color:#34d399; font-family:monospace;\">Acordes: " + escapeHtmlBasic(song.chords) + "</span>" : "") +
+      "</div>" +
+      (song.notes
+        ? "<div style=\"background:rgba(255,255,255,0.05); border-left:3px solid #fbbf24; padding:0.5rem 0.75rem; border-radius:6px; color:#f8fafc; font-style:italic; margin-bottom:0.8rem; font-size:0.82rem;\">📝 " + escapeHtmlBasic(song.notes) + "</div>"
+        : "") +
+      "<div style=\"font-size:" + lyricsFontRem + "rem; line-height:1.85; white-space:pre-line; word-break:break-word; color:#fef9c3; padding:0.5rem 0.25rem;\">" +
+        escapeHtmlBasic(rawLyrics) +
+      "</div>" +
+    "</div>";
 }
 
 function renderSubMusica(container) {
@@ -1022,60 +997,77 @@ function renderSubMusica(container) {
   var currentTech = VOCAL_TECHNIQUES[vocalTechIdx % VOCAL_TECHNIQUES.length];
   var currentPlay = VOCAL_PLAYS[vocalPlayIdx % VOCAL_PLAYS.length];
 
-  var html = "" +
-    renderPinsBlock("Música & Canto", "pin_mus", "claim-pin-num-musica", PINS_MUSICA) +
-
-    "<div class=\"card\" style=\"margin-bottom:1rem;\">" +
-      "<h4>🎶 Cancionero Personal de Clara</h4>" +
-      "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-top:0.2rem;\">Toca el título de una canción para abrir su letra completa en una página limpia.</div>" +
-      "<div style=\"display:flex; flex-direction:column; gap:0.45rem; margin-top:0.5rem;\">" +
-        "<input type=\"text\" id=\"mus-title-add\" class=\"profile-input\" placeholder=\"Título de la canción\">" +
-        "<input type=\"text\" id=\"mus-artist-add\" class=\"profile-input\" placeholder=\"Artista / Autor\">" +
-        "<input type=\"text\" id=\"mus-key-add\" class=\"profile-input\" placeholder=\"Tonalidad cómoda (Ej: Sol Mayor / G)\">" +
-        "<input type=\"text\" id=\"mus-chords-add\" class=\"profile-input\" placeholder=\"Acordes (Ej: G - Em - C - D)\">" +
-        "<input type=\"text\" id=\"mus-notes-add\" class=\"profile-input\" placeholder=\"Notas de voz / Frase o trozo destacado\">" +
-        "<textarea id=\"mus-lyrics-add\" class=\"profile-input\" rows=\"3\" placeholder=\"Letra completa de la canción...\"></textarea>" +
-        "<button class=\"btn-submit\" style=\"font-size:0.8rem; padding:0.4rem;\" onclick=\"addMusicSong()\">Añadir al Cancionero</button>" +
-      "</div>" +
-
-      "<div style=\"display:flex; flex-direction:column; gap:0.65rem; margin-top:0.8rem;\">";
-
-  for (var i = 0; i < biblioMusic.length; i++) {
-    var m = biblioMusic[i];
-    var isEditing = editingSongId === m.id;
-    var hasLyrics = !!(m.fullLyrics && String(m.fullLyrics).trim());
-
-    html += "" +
-      "<div style=\"background:rgba(0,0,0,0.25); border:1px solid var(--border); border-radius:8px; padding:0.7rem;\">" +
-        "<div style=\"cursor:pointer;\" onclick=\"openSongLyricsPage('" + escapeAttr(m.id) + "')\">" +
-          "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.4rem;\">" +
-            "<span style=\"font-weight:700; color:#f472b6;\">" + escapeAttr(m.title) + " <span style=\"font-size:0.68rem; color:#34d399; font-weight:600;\">(abrir letra ↗)</span></span>" +
-            "<span style=\"font-size:0.7rem; color:#fbbf24; font-weight:700;\">" + escapeAttr(m.key) + "</span>" +
-          "</div>" +
-          "<div style=\"font-size:0.74rem; color:var(--text-muted); margin-bottom:0.25rem;\">" + escapeAttr(m.artist) + "</div>" +
-          "<div style=\"font-size:0.78rem; font-weight:700; color:#34d399; font-family:monospace;\">🎵 " + escapeAttr(m.chords) + "</div>" +
-          (m.notes ? "<div style=\"font-size:0.72rem; color:var(--text-main); margin-top:0.2rem; font-style:italic;\">📝 " + escapeAttr(m.notes) + "</div>" : "") +
-          "<div style=\"font-size:0.7rem; color:#cbd5e1; margin-top:0.3rem;\">" +
-            (hasLyrics ? "Letra guardada lista para abrir." : "Sin letra guardada todavía.") +
-          "</div>" +
-        "</div>" +
-        (isEditing
-          ? "<div style=\"margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid rgba(255,255,255,0.12);\">" +
-              "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-bottom:0.25rem;\">Editar letra completa:</div>" +
-              "<textarea id=\"song-lyrics-edit-" + escapeAttr(m.id) + "\" class=\"profile-input\" rows=\"10\" style=\"width:100%; font-size:0.84rem; line-height:1.5;\">" + escapeAttr(m.fullLyrics || "") + "</textarea>" +
-              "<div style=\"display:flex; gap:0.45rem; margin-top:0.45rem; flex-wrap:wrap;\">" +
-                "<button class=\"btn-submit\" style=\"font-size:0.74rem; padding:0.35rem 0.65rem;\" onclick=\"saveSongLyrics('" + escapeAttr(m.id) + "')\">Guardar letra</button>" +
-                "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Cancelar</button>" +
-              "</div>" +
-            "</div>"
-          : "<div style=\"margin-top:0.5rem;\">" +
-              "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Editar letra</button>" +
-            "</div>") +
-      "</div>";
+  var activeReadingSong = null;
+  if (readingSongId) {
+    for (var r = 0; r < biblioMusic.length; r++) {
+      if (biblioMusic[r].id === readingSongId) {
+        activeReadingSong = biblioMusic[r];
+        break;
+      }
+    }
+    if (!activeReadingSong) readingSongId = null;
   }
 
-  html += "</div></div>" +
+  var songbookSectionHtml = "";
+  if (activeReadingSong) {
+    songbookSectionHtml = renderSongLyricsInAppView(activeReadingSong);
+  } else {
+    songbookSectionHtml = "" +
+      "<div class=\"card\" style=\"margin-bottom:1rem;\">" +
+        "<h4>🎶 Cancionero Personal de Clara</h4>" +
+        "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-top:0.2rem;\">Toca el título de una canción para leer su letra aquí mismo dentro de la app.</div>" +
+        "<div style=\"display:flex; flex-direction:column; gap:0.45rem; margin-top:0.5rem;\">" +
+          "<input type=\"text\" id=\"mus-title-add\" class=\"profile-input\" placeholder=\"Título de la canción\">" +
+          "<input type=\"text\" id=\"mus-artist-add\" class=\"profile-input\" placeholder=\"Artista / Autor\">" +
+          "<input type=\"text\" id=\"mus-key-add\" class=\"profile-input\" placeholder=\"Tonalidad cómoda (Ej: Sol Mayor / G)\">" +
+          "<input type=\"text\" id=\"mus-chords-add\" class=\"profile-input\" placeholder=\"Acordes (Ej: G - Em - C - D)\">" +
+          "<input type=\"text\" id=\"mus-notes-add\" class=\"profile-input\" placeholder=\"Notas de voz / Frase o trozo destacado\">" +
+          "<textarea id=\"mus-lyrics-add\" class=\"profile-input\" rows=\"3\" placeholder=\"Letra completa de la canción...\"></textarea>" +
+          "<button class=\"btn-submit\" style=\"font-size:0.8rem; padding:0.4rem;\" onclick=\"addMusicSong()\">Añadir al Cancionero</button>" +
+        "</div>" +
 
+        "<div style=\"display:flex; flex-direction:column; gap:0.65rem; margin-top:0.8rem;\">";
+
+    for (var i = 0; i < biblioMusic.length; i++) {
+      var m = biblioMusic[i];
+      var isEditing = editingSongId === m.id;
+      var hasLyrics = !!(m.fullLyrics && String(m.fullLyrics).trim());
+
+      songbookSectionHtml += "" +
+        "<div style=\"background:rgba(0,0,0,0.25); border:1px solid var(--border); border-radius:8px; padding:0.7rem;\">" +
+          "<div style=\"cursor:pointer;\" onclick=\"openSongLyricsPage('" + escapeAttr(m.id) + "')\">" +
+            "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.4rem;\">" +
+              "<span style=\"font-weight:700; color:#f472b6;\">" + escapeAttr(m.title) + " <span style=\"font-size:0.68rem; color:#34d399; font-weight:600;\">(ver letra aquí)</span></span>" +
+              "<span style=\"font-size:0.7rem; color:#fbbf24; font-weight:700;\">" + escapeAttr(m.key) + "</span>" +
+            "</div>" +
+            "<div style=\"font-size:0.74rem; color:var(--text-muted); margin-bottom:0.25rem;\">" + escapeAttr(m.artist) + "</div>" +
+            "<div style=\"font-size:0.78rem; font-weight:700; color:#34d399; font-family:monospace;\">🎵 " + escapeAttr(m.chords) + "</div>" +
+            (m.notes ? "<div style=\"font-size:0.72rem; color:var(--text-main); margin-top:0.2rem; font-style:italic;\">📝 " + escapeAttr(m.notes) + "</div>" : "") +
+            "<div style=\"font-size:0.7rem; color:#cbd5e1; margin-top:0.3rem;\">" +
+              (hasLyrics ? "Letra guardada lista para leer aquí." : "Sin letra guardada todavía.") +
+            "</div>" +
+          "</div>" +
+          (isEditing
+            ? "<div style=\"margin-top:0.65rem; padding-top:0.65rem; border-top:1px solid rgba(255,255,255,0.12);\">" +
+                "<div style=\"font-size:0.72rem; color:var(--text-muted); margin-bottom:0.25rem;\">Editar letra completa:</div>" +
+                "<textarea id=\"song-lyrics-edit-" + escapeAttr(m.id) + "\" class=\"profile-input\" rows=\"10\" style=\"width:100%; font-size:0.84rem; line-height:1.5;\">" + escapeAttr(m.fullLyrics || "") + "</textarea>" +
+                "<div style=\"display:flex; gap:0.45rem; margin-top:0.45rem; flex-wrap:wrap;\">" +
+                  "<button class=\"btn-submit\" style=\"font-size:0.74rem; padding:0.35rem 0.65rem;\" onclick=\"saveSongLyrics('" + escapeAttr(m.id) + "')\">Guardar letra</button>" +
+                  "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Cancelar</button>" +
+                "</div>" +
+              "</div>"
+            : "<div style=\"margin-top:0.5rem;\">" +
+                "<button class=\"btn-secondary\" onclick=\"toggleEditSongLyrics('" + escapeAttr(m.id) + "')\">Editar letra</button>" +
+              "</div>") +
+        "</div>";
+    }
+
+    songbookSectionHtml += "</div></div>";
+  }
+
+  var html = "" +
+    renderPinsBlock("Música & Canto", "pin_mus", "claim-pin-num-musica", PINS_MUSICA) +
+    songbookSectionHtml +
     "<div class=\"card\" style=\"border-color:#38bdf8; background:rgba(56,189,248,0.06); margin-bottom:1rem;\">" +
       "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.4rem;\">" +
         "<h4 style=\"color:#38bdf8;\">🎙️ Técnica & Calentamiento (" + techNum + "/" + VOCAL_TECHNIQUES.length + ")</h4>" +
@@ -1255,11 +1247,11 @@ window.generateArtPrompt = generateArtPrompt;
 window.addArtPiece = addArtPiece;
 window.deleteArtPiece = deleteArtPiece;
 window.addMusicSong = addMusicSong;
-window.toggleSongLyrics = toggleSongLyrics;
 window.toggleEditSongLyrics = toggleEditSongLyrics;
 window.saveSongLyrics = saveSongLyrics;
 window.cycleVocalTechnique = cycleVocalTechnique;
 window.cycleVocalPlay = cycleVocalPlay;
 window.addChispaItem = addChispaItem;
 window.openSongLyricsPage = openSongLyricsPage;
-window.toggleEditSongLyrics = toggleEditSongLyrics;
+window.closeSongLyricsReader = closeSongLyricsReader;
+window.adjustLyricsFontSize = adjustLyricsFontSize;
