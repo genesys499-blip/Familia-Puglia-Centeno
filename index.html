@@ -366,7 +366,7 @@
   <script src="chat/chat.js"></script>
 
   <script>
-    var SUPABASE_URL = "https://xwcykutgtxwgmrmtgsy.supabase.co";
+    var SUPABASE_URL = "https://xwcykutgtxwgrmrmtgsy.supabase.co";
     var SUPABASE_KEY = "sb_publishable_DZ-59H1u7lI1oTAYEH2gOA_7i-mdyi4";
     var supabaseClient = (window.supabase && window.supabase.createClient)
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
@@ -1252,6 +1252,10 @@
       for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('show');
     }
 
+    /* =========================================================
+       GRÁFICOS DE PROGRESOS (CON DATOS REALES, CALORÍAS Y PESO)
+       ========================================================= */
+
     function getRealWorkoutStatsForUser(userKey) {
       var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
       var sessionsCount = 0;
@@ -1712,6 +1716,10 @@
       if (tabId === 'progresos') renderProgressCharts();
       if (tabId === 'muro') loadMuroPostsFromCloud();
     }
+
+    // ==========================================
+    // MURO CON GUARDADO LOCAL SEGURO + NUBE
+    // ==========================================
 
     function setMuroSyncStatus(msg, isWarning) {
       var el = document.getElementById("muro-sync-status");
