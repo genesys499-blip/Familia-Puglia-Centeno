@@ -7,7 +7,6 @@
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
   <meta name="theme-color" content="#0f172a">
-  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Puglia Centeno">
@@ -46,7 +45,7 @@
     body { background-color: var(--bg-primary); color: var(--text-main); display: flex; flex-direction: column; min-height: 100vh; padding-bottom: 70px; }
 
     header { background-color: var(--bg-card); padding: 0.8rem 1rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 90; }
-    header h1 { font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; }
+    header h1 { font-size: 1.05rem; font-weight: 700; }
     .menu-btn { background: none; border: none; color: var(--text-main); font-size: 1.5rem; cursor: pointer; padding: 0 0.5rem; }
 
     .active-user-badge { display: flex; align-items: center; gap: 0.5rem; padding: 0.3rem 0.6rem; border-radius: 20px; font-size: 0.8rem; font-weight: 600; background: rgba(255,255,255,0.05); border: 1px solid var(--border); cursor: pointer; }
@@ -55,7 +54,7 @@
     .sidebar-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); z-index: 190; display: none; }
     .sidebar-overlay.open { display: block; }
 
-    .sidebar { position: fixed; top: 0; left: -280px; width: 280px; height: 100%; background-color: var(--bg-card); border-right: 1px solid var(--border); z-index: 200; transition: left 0.3s ease; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1rem; overflow-y: auto; }
+    .sidebar { position: fixed; top: 0; left: -280px; width: 280px; height: 100%; background-color: var(--bg-card); border-right: 1px solid var(--border); z-index: 200; transition: left 0.3s ease; padding: 1.5rem 1rem; display: flex; flex-direction: column; gap: 1rem; }
     .sidebar.open { left: 0; }
     .sidebar h2 { font-size: 0.95rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; text-transform: uppercase; color: var(--text-muted); }
     .menu-list { list-style: none; display: flex; flex-direction: column; gap: 0.4rem; }
@@ -86,7 +85,7 @@
     .avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 0.9rem; color: white; }
     .post-author { font-weight: 600; font-size: 0.95rem; }
     .post-time { font-size: 0.75rem; color: var(--text-muted); }
-    .post-content { font-size: 0.95rem; line-height: 1.4; margin-bottom: 0.75rem; white-space: pre-wrap; }
+    .post-content { font-size: 0.95rem; line-height: 1.4; margin-bottom: 0.75rem; }
     .post-image-preview { width: 100%; max-height: 250px; object-fit: cover; border-radius: var(--card-radius); margin-bottom: 0.75rem; display: none; }
 
     .post-actions-bar { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border); padding-top: 0.5rem; margin-top: 0.5rem; gap: 0.4rem; flex-wrap: wrap; }
@@ -98,25 +97,140 @@
     .btn-submit { background-color: var(--accent); color: white; border: none; padding: 0.6rem 1.2rem; border-radius: var(--card-radius); font-weight: 600; cursor: pointer; display: inline-block; text-align: center; text-decoration: none; }
     .btn-secondary { background: rgba(255,255,255,0.08); color: var(--text-main); border: 1px solid var(--border); padding: 0.45rem 0.8rem; border-radius: var(--card-radius); font-weight: 600; cursor: pointer; font-size: 0.75rem; }
 
+    .submodules-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.5rem; }
+    .submodule-card { background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 1rem; cursor: pointer; transition: transform 0.2s, background 0.2s; display: flex; flex-direction: column; gap: 0.4rem; }
+    .submodule-card:hover { transform: translateY(-2px); background: rgba(255,255,255,0.05); }
+    .submodule-icon { font-size: 1.6rem; }
+    .submodule-title { font-weight: 700; font-size: 0.95rem; color: var(--text-main); }
+    .submodule-desc { font-size: 0.75rem; color: var(--text-muted); line-height: 1.3; }
+
+    .btn-back { background: none; border: none; color: var(--accent); font-size: 0.85rem; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 0.3rem; margin-bottom: 0.75rem; }
+
+    .location-toggle-bar { display: flex; gap: 0.4rem; background: rgba(0,0,0,0.3); padding: 0.3rem; border-radius: var(--card-radius); margin-bottom: 0.75rem; border: 1px solid var(--border); }
+    .loc-btn { flex: 1; border: none; padding: 0.45rem; border-radius: calc(var(--card-radius) - 2px); font-weight: 600; cursor: pointer; background: transparent; color: var(--text-muted); font-size: 0.8rem; text-align: center; }
+    .loc-btn.active { background: var(--accent); color: white; }
+
+    .workout-zone-selector { display: flex; gap: 0.4rem; overflow-x: auto; padding-bottom: 0.5rem; margin-bottom: 1rem; }
+    .zone-btn { background: rgba(255,255,255,0.05); border: 1px solid var(--border); color: var(--text-muted); padding: 0.5rem 0.8rem; border-radius: 20px; font-size: 0.8rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .zone-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
+
+    .rewards-card { background: linear-gradient(135deg, rgba(236,72,153,0.15) 0%, rgba(30,30,30,0.7) 100%); border: 1px solid rgba(236,72,153,0.4); border-radius: var(--card-radius); padding: 0.85rem; margin-bottom: 0.85rem; }
+    .rewards-header { font-size: 0.85rem; font-weight: 700; color: #f472b6; display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .badges-row { display: flex; gap: 0.5rem; overflow-x: auto; padding-top: 0.3rem; }
+    .badge-item { background: rgba(0,0,0,0.3); border: 1px solid var(--border); border-radius: 8px; padding: 0.4rem 0.6rem; font-size: 0.72rem; text-align: center; white-space: nowrap; }
+    .badge-item.unlocked { border-color: #fbbf24; color: #fef08a; background: rgba(251,191,36,0.15); }
+
+    .exercise-card { background: rgba(0,0,0,0.22); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.9rem; margin-bottom: 0.75rem; }
+    .ex-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+    .ex-name { font-weight: 700; font-size: 0.95rem; }
+    .ex-tag { background: rgba(16,185,129,0.2); color: #10b981; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; font-weight: 700; }
+    .ex-anim { width: 100%; min-height: 110px; background: rgba(255,255,255,0.04); border-radius: var(--card-radius); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0.6rem; margin-bottom: 0.6rem; border: 1px solid var(--border); color: var(--text-muted); font-size: 0.82rem; text-align: center; line-height: 1.35; }
+    .ex-details { font-size: 0.8rem; color: var(--text-muted); line-height: 1.4; margin-bottom: 0.4rem; }
+    .ex-inputs-row { display: flex; gap: 0.4rem; align-items: center; margin-top: 0.4rem; flex-wrap: wrap; }
+    .ex-input { background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 0.35rem 0.45rem; font-size: 0.78rem; width: 110px; }
+    .alt-btn { font-size: 0.7rem; background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 0.2rem 0.4rem; cursor: pointer; }
+
+    .feedback-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.75rem; margin-top: 1rem; }
+    .feedback-btns { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+    .fb-btn { flex: 1; padding: 0.45rem; border: 1px solid var(--border); background: rgba(255,255,255,0.03); color: var(--text-main); border-radius: 6px; cursor: pointer; font-size: 0.8rem; }
+    .fb-btn:hover { background: rgba(255,255,255,0.1); }
+
+    .battle-header-card { background: linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(236,72,153,0.2) 100%); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 1rem; margin-bottom: 0.85rem; text-align: center; }
+    .battle-score-row { display: flex; justify-content: space-around; align-items: center; margin-top: 0.75rem; }
+    .battle-user-score { text-align: center; font-weight: 700; }
+    .battle-score-num { font-size: 1.5rem; color: var(--accent); }
+    .battle-win-badge { background: #fbbf24; color: #000; font-size: 0.65rem; font-weight: 800; padding: 2px 6px; border-radius: 10px; text-transform: uppercase; margin-left: 4px; display: inline-block; vertical-align: middle; }
+    .battle-tabs { display: flex; gap: 0.4rem; margin-bottom: 0.85rem; }
+    .battle-tab-btn { flex: 1; padding: 0.5rem; border-radius: 8px; border: 1px solid var(--border); background: rgba(0,0,0,0.25); color: var(--text-muted); font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+    .battle-tab-btn.active { background: var(--accent); color: white; border-color: var(--accent); }
     .task-item-card { background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; padding: 0.65rem 0.8rem; margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; }
+    .task-item-card.locked-other { opacity: 0.5; border-style: dashed; }
     .task-checkbox { width: 18px; height: 18px; cursor: pointer; accent-color: var(--accent); }
+    .task-info { display: flex; flex-direction: column; gap: 0.12rem; }
     .task-title { font-size: 0.88rem; font-weight: 600; }
+    .task-pts { font-size: 0.72rem; color: #fbbf24; font-weight: 700; }
+    .task-lock-badge { font-size: 0.68rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; background: rgba(251,191,36,0.18); color: #fef08a; }
+
+    .inventory-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 0.5rem; margin-bottom: 0.75rem; }
+    .inventory-card { background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: 8px; padding: 0.6rem; display: flex; flex-direction: column; justify-content: space-between; font-size: 0.8rem; }
+    .inv-name { font-weight: 700; color: var(--text-main); margin-bottom: 0.2rem; }
+    .inv-qty { font-size: 0.72rem; color: var(--text-muted); }
+    .inv-actions { display: flex; gap: 0.3rem; margin-top: 0.4rem; justify-content: flex-end; }
     .inv-btn-mini { background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--text-main); border-radius: 4px; padding: 2px 6px; font-weight: 700; cursor: pointer; font-size: 0.75rem; }
-    .profile-input { background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); padding: 0.6rem; border-radius: 6px; font-size: 0.9rem; }
+
+    .recipe-card { background: rgba(0,0,0,0.22); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.9rem; margin-bottom: 0.75rem; }
+    .recipe-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+    .recipe-title { font-weight: 700; font-size: 0.95rem; color: var(--accent); }
+    .recipe-match { background: rgba(16,185,129,0.2); color: #10b981; padding: 2px 6px; border-radius: 4px; font-size: 0.7rem; font-weight: 700; }
+
+    .household-total-banner { background: linear-gradient(135deg, rgba(16,185,129,0.14) 0%, rgba(99,102,241,0.14) 100%); border: 1px solid rgba(16,185,129,0.45); border-radius: var(--card-radius); padding: 0.85rem; margin-bottom: 0.75rem; }
+    .household-total-title { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: #34d399; margin-bottom: 0.5rem; }
+    .household-total-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.45rem; }
+    .hh-metric { background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: 6px; padding: 0.5rem; text-align: center; }
+    .hh-metric-label { font-size: 0.68rem; color: var(--text-muted); }
+    .hh-metric-val { font-size: 0.9rem; font-weight: 700; color: var(--text-main); margin-top: 0.15rem; }
+
+    .traffic-light-card { padding: 0.85rem; border-radius: var(--card-radius); border: 1px solid var(--border); margin-bottom: 0.85rem; display: flex; align-items: center; gap: 0.8rem; }
+    .traffic-light-card.green { background: rgba(16,185,129,0.15); border-color: #10b981; }
+    .traffic-light-card.yellow { background: rgba(251,191,36,0.15); border-color: #fbbf24; }
+    .traffic-light-card.red { background: rgba(239,68,68,0.15); border-color: #ef4444; }
+    .traffic-badge { width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.3rem; flex-shrink: 0; }
+    .green .traffic-badge { background: #10b981; color: white; }
+    .yellow .traffic-badge { background: #fbbf24; color: black; }
+    .red .traffic-badge { background: #ef4444; color: white; }
+
+    .goal-card { background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.85rem; margin-bottom: 0.65rem; }
+    .goal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+    .goal-title { font-weight: 700; font-size: 0.92rem; display: flex; align-items: center; gap: 0.4rem; }
+    .goal-target { font-size: 0.78rem; font-weight: 700; color: #fbbf24; }
     .progress-bar-bg { width: 100%; height: 10px; background: rgba(255,255,255,0.08); border-radius: 5px; overflow: hidden; margin: 0.4rem 0; }
     .progress-bar-fill { height: 100%; background: linear-gradient(90deg, var(--accent) 0%, #10b981 100%); border-radius: 5px; transition: width 0.3s ease; }
+
     .chart-block { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 0.5rem; }
     .chart-row { background: rgba(0,0,0,0.22); border: 1px solid var(--border); border-radius: 8px; padding: 0.65rem; }
     .chart-label-line { display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.25rem; gap: 0.4rem; }
+
+    .profile-form-group { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.75rem; }
+    .profile-form-group label { font-size: 0.8rem; color: var(--text-muted); font-weight: 600; }
+    .profile-input { background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); padding: 0.6rem; border-radius: 6px; font-size: 0.9rem; }
+    .save-status-note { font-size: 0.78rem; color: #34d399; margin-top: 0.5rem; min-height: 1.1rem; }
+
     .history-item-card { background: rgba(0,0,0,0.2); padding: 0.75rem; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 0.5rem; }
     .history-item-top { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 600; gap: 0.5rem; }
     .history-item-note { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; }
+
+    .calendar-header { display: flex; justify-content: space-between; align-items: center; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+    .calendar-actions { display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; }
+    .month-pills { display: flex; gap: 0.25rem; overflow-x: auto; padding-bottom: 0.45rem; margin-bottom: 0.65rem; }
+    .month-pill { background: rgba(255,255,255,0.04); border: 1px solid var(--border); color: var(--text-muted); padding: 0.3rem 0.55rem; border-radius: 14px; font-size: 0.72rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+    .month-pill.active { background: var(--accent); color: white; border-color: var(--accent); }
+    .month-pill.has-data { border-color: rgba(236,72,153,0.65); color: var(--text-main); }
+
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 0.3rem; text-align: center; }
+    .cal-day-name { font-size: 0.7rem; font-weight: 700; color: var(--text-muted); padding-bottom: 0.3rem; }
+    .cal-cell { background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 6px; min-height: 52px; padding: 0.2rem; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; font-size: 0.75rem; transition: background 0.2s; }
+    .cal-cell:hover { background: rgba(255,255,255,0.08); }
+    .cal-cell.shift-work { background: rgba(236,72,153,0.18); border-color: #ec4899; }
+    .cal-cell.shift-free { background: rgba(16,185,129,0.15); border-color: #10b981; }
+    .cal-cell.shift-extra { background: rgba(251,191,36,0.25); border-color: #fbbf24; }
+    .cal-day-num { font-weight: 700; text-align: left; padding-left: 0.1rem; }
+    .cal-tag { font-size: 0.62rem; font-weight: 700; border-radius: 3px; padding: 1px 2px; text-transform: uppercase; line-height: 1.1; }
+    .cal-tag.work { color: #f472b6; }
+    .cal-tag.free { color: #34d399; }
+    .cal-tag.extra { color: #fbbf24; }
+
+    .shift-preview-box { margin-top: 0.75rem; background: rgba(0,0,0,0.25); border: 1px solid var(--border); border-radius: var(--card-radius); padding: 0.75rem; }
+    .shift-status-msg { font-size: 0.78rem; color: #fbbf24; margin-top: 0.4rem; line-height: 1.35; }
+    .quick-import-area { width: 100%; margin-top: 0.5rem; background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 0.5rem; font-size: 0.78rem; resize: vertical; }
+    .quick-range-row { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+    .mini-num-input { width: 64px; background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 0.35rem 0.45rem; font-size: 0.78rem; }
+    .mini-select { background: rgba(0,0,0,0.3); border: 1px solid var(--border); color: var(--text-main); border-radius: 6px; padding: 0.35rem 0.45rem; font-size: 0.78rem; }
 
     .nav-bar { position: fixed; bottom: 0; left: 0; right: 0; background-color: var(--bg-card); border-top: 1px solid var(--border); display: flex; justify-content: space-around; padding: 0.6rem 0; z-index: 100; }
     .nav-item { background: none; border: none; color: var(--text-muted); font-size: 0.8rem; font-weight: 500; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; flex: 1; }
     .nav-item.active { color: var(--accent); }
 
-    .db-status-badge { font-size: 0.7rem; font-weight: 600; padding: 2px 6px; border-radius: 10px; background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid #10b981; }
+    .db-status-badge { font-size: 0.7rem; font-weight: 600; padding: 2px 6px; border-radius: 10px; margin-left: 0.5rem; background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid #10b981; }
   </style>
 </head>
 <body class="theme-yo" id="app-body">
@@ -126,36 +240,36 @@
   <aside class="sidebar" id="sidebar">
     <h2>Perfil Activo</h2>
     <div class="user-selector">
-      <button type="button" class="user-btn active" id="btn-user-yo" onclick="setUser('yo')">
-        <span class="avatar-mini">A</span> Alejandra
+      <button class="user-btn active" id="btn-user-yo" onclick="setUser('yo')">
+        <span class="avatar-mini">Y</span> Yo
       </button>
-      <button type="button" class="user-btn" id="btn-user-clara" onclick="setUser('clara')">
+      <button class="user-btn" id="btn-user-clara" onclick="setUser('clara')">
         <span class="avatar-mini">C</span> Clara
       </button>
     </div>
 
-    <h2 id="menu-title" style="margin-top: 1rem;">Secciones de Alejandra</h2>
+    <h2 id="menu-title" style="margin-top: 1rem;">Secciones de Yo</h2>
     <ul class="menu-list" id="menu-items"></ul>
   </aside>
 
   <header>
-    <button type="button" class="menu-btn" onclick="toggleMenu()">☰</button>
+    <button class="menu-btn" onclick="toggleMenu()">☰</button>
     <h1 id="header-title">Familia Puglia Centeno <span class="db-status-badge" id="db-badge">⚡ Cloud Connected</span></h1>
     <div class="active-user-badge" id="user-badge" onclick="toggleMenu()">
-      <div class="avatar-mini" id="badge-avatar">A</div>
-      <span id="badge-name">Alejandra</span>
+      <div class="avatar-mini" id="badge-avatar">Y</div>
+      <span id="badge-name">Yo</span>
     </div>
   </header>
 
   <main>
     <section id="tab-muro" class="tab-content show">
       <div class="bible-card">
-        <div class="bible-header" id="bible-date-header">📖 EVANGELIO DEL DÍA (06/12/2026)</div>
+        <div class="bible-header" id="bible-date-header">📖 Evangelio del Día</div>
         <div style="margin-top:0.4rem;">
-          <div style="font-size:0.78rem; font-weight:700; color:var(--accent);" id="bible-evangelio-cita">San Mateo 3, 1-12</div>
-          <div style="font-size:0.85rem; font-weight:700; margin:0.2rem 0 0.4rem 0;" id="bible-evangelio-titulo">Preparad el camino del Señor</div>
+          <div style="font-size:0.78rem; font-weight:700; color:var(--accent);" id="bible-evangelio-cita">San Lucas 21, 34-36</div>
+          <div style="font-size:0.85rem; font-weight:700; margin:0.2rem 0 0.4rem 0;" id="bible-evangelio-titulo">Velad en todo tiempo</div>
           <div style="font-size:0.8rem; line-height:1.35; color:var(--text-main); font-style:italic; opacity:0.9;" id="bible-evangelio-texto">
-            «En aquellos días se presentó Juan el Bautista proclamando en el desierto de Judea: Convertíos, porque está cerca el reino de los cielos.»
+            Cargando lectura...
           </div>
         </div>
       </div>
@@ -193,7 +307,6 @@
 
     <section id="tab-seccion" class="tab-content">
       <div class="card" id="seccion-card">
-        <button type="button" class="btn-secondary" style="margin-bottom:0.75rem;" onclick="switchMainTab('muro', 'Familia Puglia Centeno', document.getElementById('nav-muro'))">← Volver al muro</button>
         <h3 id="seccion-titulo" style="margin-bottom: 0.5rem;">Sección</h3>
         <div id="seccion-dinamica"></div>
       </div>
@@ -209,14 +322,14 @@
           <h3>🛒 Lista de la Compra</h3>
           <div style="display:flex; gap:0.4rem;">
             <a href="https://www.lidl.es/" target="_blank" rel="noopener noreferrer" class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.7rem; background:#0050aa;">🟡 Tienda Lidl 🛒</a>
-            <button type="button" class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.7rem;" onclick="dumpBoughtToInventory()">📦 Volcar a Inventario</button>
+            <button class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.7rem;" onclick="dumpBoughtToInventory()">📦 Volcar a Inventario</button>
           </div>
         </div>
         <p style="color: var(--text-muted); font-size: 0.8rem; margin-bottom:0.75rem;">Lista compartida viva. Añade cualquier imprevisto del súper al momento:</p>
 
         <div style="display:flex; gap:0.4rem; margin-bottom:0.75rem;">
-          <input type="text" id="new-shop-item" class="profile-input" style="flex:1;" placeholder="Ej. Salmonete, Fresas, Aguacates..." onkeydown="if(event.key==='Enter'){event.preventDefault();addShopItem();}">
-          <button type="button" class="btn-secondary" onclick="addShopItem()">Añadir ➕</button>
+          <input type="text" id="new-shop-item" class="profile-input" style="flex:1;" placeholder="Ej. Salmonete, Fresas, Aguacates...">
+          <button class="btn-secondary" onclick="addShopItem()">Añadir ➕</button>
         </div>
 
         <div id="shopping-list-container"></div>
@@ -225,19 +338,32 @@
   </main>
 
   <nav class="nav-bar">
-    <button type="button" class="nav-item active" id="nav-muro" onclick="switchMainTab('muro', 'Familia Puglia Centeno', this)">
+    <button class="nav-item active" id="nav-muro" onclick="switchMainTab('muro', 'Familia Puglia Centeno', this)">
       <span>🏠</span>
       <span>Muro</span>
     </button>
-    <button type="button" class="nav-item" id="nav-prog" onclick="switchMainTab('progresos', 'Gráficos de Progresos', this)">
+    <button class="nav-item" id="nav-prog" onclick="switchMainTab('progresos', 'Gráficos de Progresos', this)">
       <span>📈</span>
       <span>Progresos</span>
     </button>
-    <button type="button" class="nav-item" id="nav-compra" onclick="switchMainTab('compra', 'Lista de la Compra', this)">
+    <button class="nav-item" id="nav-compra" onclick="switchMainTab('compra', 'Lista de la Compra', this)">
       <span>🛒</span>
       <span>Compra</span>
     </button>
   </nav>
+
+  <script src="cocina/cocina.js"></script>
+  <script src="economia/economia.js"></script>
+  <script src="inventario/inventario.js"></script>
+  <script src="limpieza/limpieza.js"></script>
+  <script src="turnos/turnos.js"></script>
+  <script src="entrenamiento/entrenamiento.js"></script>
+  <script src="evangelios/evangelios.js"></script>
+  <script src="biblioteca/biblioteca.js"></script>
+  <script src="oposicion/oposicion.js"></script>
+  <script src="hobbies/hobbies.js"></script>
+  <script src="mascota/mascota.js"></script>
+  <script src="chat/chat.js"></script>
 
   <script>
     var SUPABASE_URL = "https://xwcykutgtxwgmrmtgsy.supabase.co";
@@ -246,18 +372,731 @@
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
       : null;
 
-    var HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
-    var STORAGE_KEY_CURRENT_USER = "fpc_current_user_v1";
-    var STORAGE_KEY_ACTIVE_VIEW = "fpc_active_view_v1";
-    var STORAGE_KEY_MURO_POSTS = "fpc_muro_posts_v1";
-    var STORAGE_KEY_SHOPPING = "fpc_shopping_v1";
-    var STORAGE_KEY_INVENTORY = "fpc_inventory_v1";
-    var STORAGE_KEY_BATTLE = "fpc_house_battle_v2";
-    var STORAGE_KEY_ECONOMY = "fpc_economy_v3";
+    function escapeAttr(str) {
+      if (str === null || str === undefined) return "";
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
 
-    var currentUser = (localStorage.getItem(STORAGE_KEY_CURRENT_USER) === 'clara') ? 'clara' : 'yo';
+    function getUserDisplayName(userKey) {
+      return userKey === 'clara' ? 'Clara' : 'Alejandra';
+    }
+
+    var HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
+
+    var STORAGE_KEY_SHIFTS_ANNUAL = "fpc_shifts_annual_2026_v1";
+    var STORAGE_KEY_SHIFT_MSG = "fpc_shifts_status_msg_v3";
+    var STORAGE_KEY_WORKOUT_PROFILES = "fpc_workout_profiles_2026_v1";
+    var STORAGE_KEY_WORKOUT_LOGS = "fpc_workout_logs_2026_v1";
+    var STORAGE_KEY_STREAKS = "fpc_workout_streaks_v1";
+    var STORAGE_KEY_BATTLE = "fpc_house_battle_v2";
+    var STORAGE_KEY_INVENTORY = "fpc_inventory_v1";
+    var STORAGE_KEY_SHOPPING = "fpc_shopping_v1";
+    var STORAGE_KEY_ECONOMY = "fpc_economy_v3";
+    var STORAGE_KEY_ACTIVE_VIEW = "fpc_active_view_v1";
+    var STORAGE_KEY_CURRENT_USER = "fpc_current_user_v1";
+    var STORAGE_KEY_MASCOTA = "fpc_mascota_v1";
+    var STORAGE_KEY_HOBBIES = "fpc_hobbies_v1";
+    var STORAGE_KEY_MURO_POSTS = "fpc_muro_posts_v1";
+
+    var MONTHS_INFO = [
+      { key: "01", short: "Ene", name: "Enero" },
+      { key: "02", short: "Feb", name: "Febrero" },
+      { key: "03", short: "Mar", name: "Marzo" },
+      { key: "04", short: "Abr", name: "Abril" },
+      { key: "05", short: "May", name: "Mayo" },
+      { key: "06", short: "Jun", name: "Junio" },
+      { key: "07", short: "Jul", name: "Julio" },
+      { key: "08", short: "Ago", name: "Agosto" },
+      { key: "09", short: "Sep", name: "Septiembre" },
+      { key: "10", short: "Oct", name: "Octubre" },
+      { key: "11", short: "Nov", name: "Noviembre" },
+      { key: "12", short: "Dic", name: "Diciembre" }
+    ];
+
+    var ACTIVE_YEAR = "2026";
+    var ACTIVE_MONTH = "12";
+
+    function loadSavedUser() {
+      try {
+        var savedUser = localStorage.getItem(STORAGE_KEY_CURRENT_USER);
+        if (savedUser === 'clara' || savedUser === 'yo') return savedUser;
+      } catch (e) {}
+      return 'yo';
+    }
+
+    function saveCurrentUser(user) {
+      try {
+        localStorage.setItem(STORAGE_KEY_CURRENT_USER, user);
+      } catch (e) {}
+    }
+
+    var currentUser = loadSavedUser();
     var currentPhotoBase64 = null;
+    var currentWorkoutLocation = 'gym';
+    var currentSelectedZoneIdx = 0;
+    var currentBattlePeriod = 'dia';
+    var shiftStatusMessage = localStorage.getItem(STORAGE_KEY_SHIFT_MSG) || "Cuadrante anual activo.";
     var muroPostsCache = [];
+
+    function saveActiveView(viewState) {
+      try {
+        localStorage.setItem(STORAGE_KEY_ACTIVE_VIEW, JSON.stringify(viewState));
+      } catch (e) {}
+    }
+
+    function loadActiveView() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_ACTIVE_VIEW);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return { mode: 'tab', tabId: 'muro', title: 'Familia Puglia Centeno' };
+    }
+
+    function toNumberStrict(val, fallback) {
+      if (val === null || val === undefined || String(val).trim() === "") return fallback;
+      var n = parseFloat(String(val).replace(',', '.'));
+      return isNaN(n) ? fallback : n;
+    }
+
+    function createDefaultPersonEconomy(isYo) {
+      return {
+        monthlyIncome: isYo ? 1200 : 1200,
+        budgetVariable: isYo ? 300 : 300,
+        spentVariable: 0,
+        huchaImprevistos: isYo ? 200 : 200,
+        ahorroAcumulado: 0,
+        fixedExpenses: isYo
+          ? [
+              { id: "f_yo_1", name: "Alquiler / Hogar", amount: 375, type: "fijo" },
+              { id: "f_yo_2", name: "Envío a Venezuela (Importe + Comisión)", amount: 150, type: "envio" }
+            ]
+          : [
+              { id: "f_cl_1", name: "Alquiler / Hogar", amount: 375, type: "fijo" },
+              { id: "f_cl_2", name: "Suministros / Gimnasio", amount: 90, type: "fijo" }
+            ],
+        hormigaLogs: []
+      };
+    }
+
+    function normalizePersonEconomy(rawPerson, isYo) {
+      var base = createDefaultPersonEconomy(isYo);
+      if (!rawPerson || typeof rawPerson !== 'object') return base;
+      return {
+        monthlyIncome: Math.max(0, toNumberStrict(rawPerson.monthlyIncome, base.monthlyIncome)),
+        budgetVariable: Math.max(0, toNumberStrict(rawPerson.budgetVariable, base.budgetVariable)),
+        spentVariable: Math.max(0, toNumberStrict(rawPerson.spentVariable, 0)),
+        huchaImprevistos: Math.max(0, toNumberStrict(rawPerson.huchaImprevistos, base.huchaImprevistos)),
+        ahorroAcumulado: Math.max(0, toNumberStrict(rawPerson.ahorroAcumulado, 0)),
+        fixedExpenses: Array.isArray(rawPerson.fixedExpenses) ? rawPerson.fixedExpenses : base.fixedExpenses,
+        hormigaLogs: Array.isArray(rawPerson.hormigaLogs) ? rawPerson.hormigaLogs : []
+      };
+    }
+
+    function loadEconomyData() {
+      var defaults = {
+        profiles: {
+          yo: createDefaultPersonEconomy(true),
+          clara: createDefaultPersonEconomy(false)
+        },
+        savingsGoals: [
+          { id: "g1", icon: "🚗", name: "Coche Nuevo", target: 6000, current: 1200, deadline: "12 meses" },
+          { id: "g2", icon: "🏍️", name: "Moto", target: 2500, current: 600, deadline: "8 meses" }
+        ]
+      };
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_ECONOMY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.profiles) {
+            defaults.profiles.yo = normalizePersonEconomy(parsed.profiles.yo, true);
+            defaults.profiles.clara = normalizePersonEconomy(parsed.profiles.clara, false);
+          }
+          if (Array.isArray(parsed.savingsGoals)) {
+            defaults.savingsGoals = parsed.savingsGoals;
+          }
+        }
+      } catch(e) {}
+      return defaults;
+    }
+
+    var economyData = loadEconomyData();
+
+    function saveEconomyData() {
+      try { localStorage.setItem(STORAGE_KEY_ECONOMY, JSON.stringify(economyData)); } catch(e) {}
+    }
+
+    function getCurrentPersonEconomy() {
+      return economyData.profiles[currentUser] || economyData.profiles.yo;
+    }
+
+    function getPersonHormigaTotal(person) {
+      if (!person || !Array.isArray(person.hormigaLogs)) return 0;
+      var sum = 0;
+      for (var i = 0; i < person.hormigaLogs.length; i++) {
+        sum += Math.max(0, toNumberStrict(person.hormigaLogs[i].amount, 0));
+      }
+      return sum;
+    }
+
+    function getPersonEffectiveSpent(person) {
+      if (!person) return 0;
+      return Math.max(0, toNumberStrict(person.spentVariable, 0)) + getPersonHormigaTotal(person);
+    }
+
+    function getPersonFixedTotal(person) {
+      if (!person || !Array.isArray(person.fixedExpenses)) return 0;
+      var sum = 0;
+      for (var i = 0; i < person.fixedExpenses.length; i++) {
+        sum += Math.max(0, toNumberStrict(person.fixedExpenses[i].amount, 0));
+      }
+      return sum;
+    }
+
+    function loadInventory() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_INVENTORY);
+        if (raw) return JSON.parse(raw);
+      } catch(e) {}
+      return [
+        { id: "inv1", name: "Pechuga de Pollo", qty: 2, zone: "Nevera 🧊" },
+        { id: "inv2", name: "Huevos", qty: 12, zone: "Nevera 🧊" },
+        { id: "inv3", name: "Arroz Integral", qty: 1, zone: "Despensa 🥫" },
+        { id: "inv4", name: "Salmonete Fresco", qty: 2, zone: "Nevera 🧊" },
+        { id: "inv5", name: "Aguacates", qty: 3, zone: "Despensa 🥫" },
+        { id: "inv6", name: "Verduras variadas", qty: 1, zone: "Nevera 🧊" }
+      ];
+    }
+    var inventoryData = loadInventory();
+
+    function saveInventory() {
+      try { localStorage.setItem(STORAGE_KEY_INVENTORY, JSON.stringify(inventoryData)); } catch(e) {}
+    }
+
+    function loadShoppingList() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_SHOPPING);
+        if (raw) return JSON.parse(raw);
+      } catch(e) {}
+      return [
+        { id: "s1", name: "Leche semi deslactosada", bought: false },
+        { id: "s2", name: "Yogures naturales", bought: true },
+        { id: "s3", name: "Manzanas", bought: false }
+      ];
+    }
+    var shoppingList = loadShoppingList();
+
+    function saveShoppingList() {
+      try { localStorage.setItem(STORAGE_KEY_SHOPPING, JSON.stringify(shoppingList)); } catch(e) {}
+    }
+
+    function loadBattleData() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_BATTLE);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.daily && parsed.weekly && parsed.monthly) return parsed;
+        }
+      } catch(e) {}
+      return {
+        daily: { yo: 60, clara: 55 },
+        weekly: { yo: 85, clara: 70 },
+        monthly: { yo: 74, clara: 67 },
+        dailyWins: { yo: 3, clara: 2 },
+        checkedDaily: {},
+        checkedWeekly: {},
+        claimedWeekly: {},
+        checkedMonthly: {}
+      };
+    }
+    var battleData = loadBattleData();
+
+    if (typeof syncBattlePeriodsWithDate === 'function') {
+      syncBattlePeriodsWithDate(battleData);
+    }
+
+    function saveBattleData() {
+      if (typeof syncBattlePeriodsWithDate === 'function') {
+        syncBattlePeriodsWithDate(battleData);
+      }
+      try { localStorage.setItem(STORAGE_KEY_BATTLE, JSON.stringify(battleData)); } catch(e) {}
+      updateBattleSummaryOnMuro();
+    }
+
+    function updateBattleSummaryOnMuro() {
+      var stat2Val = document.getElementById('stat-2-val');
+      if (stat2Val) {
+        stat2Val.innerHTML =
+          "Hoy: A " + battleData.daily.yo + " | C " + battleData.daily.clara + "<br>" +
+          "Mes: A " + battleData.monthly.yo + " | C " + battleData.monthly.clara;
+      }
+    }
+
+    function loadStreaks() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_STREAKS);
+        if (raw) return JSON.parse(raw);
+      } catch(e) {}
+      return { yo: { streak: 0, total: 0 }, clara: { streak: 0, total: 0 } };
+    }
+    var streaksData = loadStreaks();
+
+    function saveStreaks() {
+      try { localStorage.setItem(STORAGE_KEY_STREAKS, JSON.stringify(streaksData)); } catch(e) {}
+    }
+
+    function getDaysInMonth(yearStr, monthStr) {
+      return new Date(parseInt(yearStr, 10), parseInt(monthStr, 10), 0).getDate();
+    }
+
+    function getStartOffsetMondayFirst(yearStr, monthStr) {
+      var jsDay = new Date(parseInt(yearStr, 10), parseInt(monthStr, 10) - 1, 1).getDay();
+      return (jsDay + 6) % 7;
+    }
+
+    function getMonthMeta(monthStr) {
+      for (var i = 0; i < MONTHS_INFO.length; i++) {
+        if (MONTHS_INFO[i].key === monthStr) return MONTHS_INFO[i];
+      }
+      return { key: monthStr, short: monthStr, name: "Mes " + monthStr };
+    }
+
+    function createMonthShifts(yearStr, monthStr) {
+      var totalDays = getDaysInMonth(yearStr, monthStr);
+      var obj = {};
+      for (var d = 1; d <= totalDays; d++) obj[d] = { type: 'free', label: 'LIBRE', hours: 0 };
+      return obj;
+    }
+
+    function ensureYearMonths(store, yearStr) {
+      store[yearStr] = store[yearStr] || {};
+      for (var i = 0; i < MONTHS_INFO.length; i++) {
+        var mk = MONTHS_INFO[i].key;
+        var daysCount = getDaysInMonth(yearStr, mk);
+        var existing = store[yearStr][mk] || {};
+        var cleanMonth = {};
+        for (var d = 1; d <= daysCount; d++) {
+          if (existing[d] && existing[d].type && existing[d].label) {
+            cleanMonth[d] = { type: existing[d].type, label: String(existing[d].label), hours: parseFloat(existing[d].hours) || 0 };
+          } else {
+            cleanMonth[d] = { type: 'free', label: 'LIBRE', hours: 0 };
+          }
+        }
+        store[yearStr][mk] = cleanMonth;
+      }
+    }
+
+    function loadAnnualShifts() {
+      var store = {};
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_SHIFTS_ANNUAL);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            for (var yr in parsed) {
+              store[yr] = parsed[yr];
+              ensureYearMonths(store, yr);
+            }
+          }
+        }
+      } catch (e) {}
+
+      ensureYearMonths(store, ACTIVE_YEAR);
+
+      if (supabaseClient) {
+        supabaseClient
+          .from('app_records')
+          .select('data')
+          .eq('household_id', HOUSEHOLD_ID)
+          .eq('record_type', 'shifts_annual')
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .then(function(res) {
+            var row = (res.data && res.data.length > 0) ? res.data[0] : null;
+            if (row && row.data) {
+              shiftsByYear = row.data;
+              ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
+              try {
+                localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+              } catch(e) {}
+              refreshUserSummaryCards();
+              var sec = document.getElementById('seccion-dinamica');
+              var secTitle = document.getElementById('seccion-titulo');
+              if (sec && secTitle && secTitle.textContent.indexOf('Turnos') !== -1 && typeof renderShiftsCalendarModule === 'function') {
+                renderShiftsCalendarModule(sec);
+              }
+            }
+          })
+          .catch(function(err) {
+            console.warn('Error cargando turnos de la nube:', err);
+          });
+      }
+
+      return store;
+    }
+
+    var shiftsByYear = loadAnnualShifts();
+
+    function saveShiftsState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+      } catch (e) {}
+
+      refreshUserSummaryCards();
+
+      if (!supabaseClient) return;
+
+      var nowIso = new Date().toISOString();
+
+      supabaseClient
+        .from('app_records')
+        .select('id')
+        .eq('household_id', HOUSEHOLD_ID)
+        .eq('record_type', 'shifts_annual')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .then(function(existingRes) {
+          if (existingRes.error) {
+            console.warn('Error consultando registro de turnos:', existingRes.error.message);
+            return;
+          }
+
+          var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
+
+          if (existingRow && existingRow.id) {
+            return supabaseClient
+              .from('app_records')
+              .update({
+                data: shiftsByYear,
+                scope: 'shared',
+                updated_at: nowIso
+              })
+              .eq('id', existingRow.id)
+              .then(function(updRes) {
+                if (updRes.error) {
+                  console.warn('No se pudo actualizar en Supabase:', updRes.error.message);
+                }
+              });
+          }
+
+          return supabaseClient
+            .from('app_records')
+            .insert({
+              household_id: HOUSEHOLD_ID,
+              record_type: 'shifts_annual',
+              scope: 'shared',
+              data: shiftsByYear,
+              updated_at: nowIso
+            })
+            .then(function(insRes) {
+              if (insRes.error) {
+                console.warn('No se pudo insertar en Supabase:', insRes.error.message);
+              }
+            });
+        })
+        .catch(function(err) {
+          console.warn('Error de red al guardar turnos:', err);
+        });
+    }
+
+    function getCurrentMonthMap() {
+      ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
+      return shiftsByYear[ACTIVE_YEAR][ACTIVE_MONTH];
+    }
+
+    function getShiftForDay(day) {
+      var d = parseInt(day, 10);
+      var now = new Date();
+      var y = String(now.getFullYear());
+      var m = String(now.getMonth() + 1).padStart(2, '0');
+      if (shiftsByYear[y] && shiftsByYear[y][m] && shiftsByYear[y][m][d]) return shiftsByYear[y][m][d];
+      return { type: 'free', label: 'LIBRE', hours: 0 };
+    }
+
+    function getMonthStats(yearStr, monthStr) {
+      ensureYearMonths(shiftsByYear, yearStr);
+      var map = shiftsByYear[yearStr][monthStr];
+      var totalDays = getDaysInMonth(yearStr, monthStr);
+      var extra = 0, work = 0, customCount = 0;
+      for (var d = 1; d <= totalDays; d++) {
+        var item = map[d];
+        if (!item) continue;
+        if (item.hours) extra += parseFloat(item.hours);
+        if (item.type === 'work') work++;
+        if (item.type !== 'free' || (item.hours && parseFloat(item.hours) > 0)) customCount++;
+      }
+      return { extra: extra, work: work, free: totalDays - work, totalDays: totalDays, customCount: customCount };
+    }
+
+    function getAnnualStats(yearStr) {
+      ensureYearMonths(shiftsByYear, yearStr);
+      var extra = 0, work = 0;
+      for (var i = 0; i < MONTHS_INFO.length; i++) {
+        var st = getMonthStats(yearStr, MONTHS_INFO[i].key);
+        extra += st.extra;
+        work += st.work;
+      }
+      return { extra: extra, work: work };
+    }
+
+    function getOpoProgressText() {
+      try {
+        var raw = localStorage.getItem("fpc_opo_themes_v2");
+        if (raw) {
+          var arr = JSON.parse(raw);
+          if (Array.isArray(arr) && arr.length === 50) {
+            var count = arr.filter(function(t) {
+              return t && (t.status === "dominado" || t.status === "repaso");
+            }).length;
+            return count + " / 50 temas";
+          }
+        }
+      } catch (e) {}
+      return "0 / 50 temas";
+    }
+
+    function refreshUserSummaryCards() {
+      var stat1Title = document.getElementById('stat-1-title');
+      var stat1Val = document.getElementById('stat-1-val');
+      if (!stat1Title || !stat1Val) return;
+
+      if (currentUser === 'yo') {
+        stat1Title.textContent = 'Oposición';
+        stat1Val.textContent = getOpoProgressText();
+      } else {
+        var todayDay = new Date().getDate();
+        var todayShift = getShiftForDay(todayDay);
+        var annual = getAnnualStats(ACTIVE_YEAR);
+        var extraTxt = annual.extra > 0 ? " · +" + annual.extra + "h año" : "";
+        stat1Title.textContent = 'Turno Clara';
+        stat1Val.textContent = "Día " + todayDay + ": " + todayShift.label + extraTxt;
+      }
+      updateBattleSummaryOnMuro();
+    }
+
+    function handleMuroStat1Click() {
+      if (currentUser === 'yo') {
+        openSectionDirect('Oposición');
+      } else {
+        openSectionDirect('Turnos');
+      }
+    }
+
+    function getDefaultProfiles() {
+      return {
+        yo: { diagnosis: "3 Hernias Discales Lumbares", weight: "62", height: "164", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla" },
+        clara: { diagnosis: "1 Disco Extruido (Soporte 12kg cinto)", weight: "64", height: "170", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla, Gym Trabajo (Poleas, Máquinas, Cinta)" }
+      };
+    }
+
+    function loadWorkoutProfiles() {
+      var defaults = getDefaultProfiles();
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_WORKOUT_PROFILES);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed.yo) defaults.yo = Object.assign({}, defaults.yo, parsed.yo);
+          if (parsed.clara) defaults.clara = Object.assign({}, defaults.clara, parsed.clara);
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    function getDefaultWorkoutLogs() {
+      return { yo: [], clara: [] };
+    }
+
+    function loadWorkoutLogs() {
+      var defaults = getDefaultWorkoutLogs();
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_WORKOUT_LOGS);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.yo)) defaults.yo = parsed.yo;
+          if (Array.isArray(parsed.clara)) defaults.clara = parsed.clara;
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    var workoutProfiles = loadWorkoutProfiles();
+    var workoutLogs = loadWorkoutLogs();
+
+    function saveWorkoutState() {
+      try {
+        localStorage.setItem(STORAGE_KEY_WORKOUT_PROFILES, JSON.stringify(workoutProfiles));
+        localStorage.setItem(STORAGE_KEY_WORKOUT_LOGS, JSON.stringify(workoutLogs));
+      } catch (e) {}
+    }
+
+    function loadMascotaState() {
+      var defaults = {
+        pets: [
+          { id: "daya", name: "Daya (La Yiyo)", species: "Perra", careNote: "Paseos y atención diaria", lastWalk: "Hoy", lastFeed: "Hoy" },
+          { id: "frodo", name: "Frodo", species: "Hámster sirio (gris oscuro)", careNote: "Rueda segura y terrario limpio", lastFeed: "Hoy", lastClean: "Esta semana" },
+          { id: "hamti", name: "Hamti", species: "Hámster Roborovski (blanca con manchitas y manchita bajo ojo derecho)", careNote: "Terrario y rutina tranquila", lastFeed: "Hoy", lastClean: "Esta semana" }
+        ],
+        terracePlant: "Terraza (toldo verde y cañizo con ventilación): revisar riego y hojas secas",
+        notes: []
+      };
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_MASCOTA);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return Object.assign({}, defaults, parsed);
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    var mascotaState = loadMascotaState();
+
+    function saveMascotaState() {
+      try { localStorage.setItem(STORAGE_KEY_MASCOTA, JSON.stringify(mascotaState)); } catch (e) {}
+    }
+
+    function markMascotaCare(petId, actionLabel) {
+      var now = new Date().toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+      for (var i = 0; i < mascotaState.pets.length; i++) {
+        if (mascotaState.pets[i].id === petId) {
+          if (actionLabel === 'paseo') mascotaState.pets[i].lastWalk = now;
+          if (actionLabel === 'comida') mascotaState.pets[i].lastFeed = now;
+          if (actionLabel === 'limpieza') mascotaState.pets[i].lastClean = now;
+          mascotaState.notes.unshift({
+            date: now,
+            text: mascotaState.pets[i].name + " · " + actionLabel + " registrado"
+          });
+          if (mascotaState.notes.length > 10) mascotaState.notes.length = 10;
+          break;
+        }
+      }
+      saveMascotaState();
+      var sec = document.getElementById('seccion-dinamica');
+      if (sec) renderMascotaFallback(sec);
+    }
+
+    function renderMascotaFallback(container) {
+      var html = '<p style="color:var(--text-muted); font-size:0.8rem; margin-bottom:0.75rem;">Cuidados de la familia peluda y terraza.</p>';
+      for (var i = 0; i < mascotaState.pets.length; i++) {
+        var p = mascotaState.pets[i];
+        var meta = "Comida: " + (p.lastFeed || "—");
+        if (p.id === "daya") meta += " · Paseo: " + (p.lastWalk || "—");
+        else meta += " · Terrario: " + (p.lastClean || "—");
+
+        html += '' +
+          '<div class="exercise-card">' +
+            '<div class="ex-header">' +
+              '<span class="ex-name">' + escapeAttr(p.name) + '</span>' +
+              '<span class="ex-tag">' + escapeAttr(p.species) + '</span>' +
+            '</div>' +
+            '<div class="ex-details">' + escapeAttr(p.careNote) + '</div>' +
+            '<div class="ex-details" style="color:var(--text-main);">' + escapeAttr(meta) + '</div>' +
+            '<div class="ex-inputs-row">' +
+              '<button type="button" class="alt-btn" onclick="markMascotaCare(\'' + escapeAttr(p.id) + '\', \'comida\')">🍽️ Comida</button>' +
+              (p.id === "daya"
+                ? '<button type="button" class="alt-btn" onclick="markMascotaCare(\'' + escapeAttr(p.id) + '\', \'paseo\')">🐾 Paseo</button>'
+                : '<button type="button" class="alt-btn" onclick="markMascotaCare(\'' + escapeAttr(p.id) + '\', \'limpieza\')">🧹 Terrario</button>') +
+            '</div>' +
+          '</div>';
+      }
+
+      html += '' +
+        '<div class="card" style="background:rgba(0,0,0,0.2);">' +
+          '<div style="font-size:0.82rem; font-weight:700; margin-bottom:0.25rem;">🌿 Planta & Terraza</div>' +
+          '<div style="font-size:0.78rem; color:var(--text-muted);">' + escapeAttr(mascotaState.terracePlant) + '</div>' +
+        '</div>';
+
+      if (mascotaState.notes && mascotaState.notes.length > 0) {
+        html += '<div class="card" style="background:rgba(0,0,0,0.18);"><div style="font-size:0.78rem; font-weight:700; margin-bottom:0.35rem;">Registro reciente</div>';
+        for (var n = 0; n < Math.min(5, mascotaState.notes.length); n++) {
+          html += '<div class="history-item-note">• ' + escapeAttr(mascotaState.notes[n].date + " — " + mascotaState.notes[n].text) + '</div>';
+        }
+        html += '</div>';
+      }
+
+      container.innerHTML = html;
+    }
+
+    function loadHobbiesState() {
+      var defaults = {
+        items: [
+          { id: "h1", name: "Fotografía / Lightroom", note: "Edición y revelado de fotos", done: false },
+          { id: "h2", name: "Muebles / DIY en casa", note: "Mejoras y organización con tableros y ruedas", done: false },
+          { id: "h3", name: "Lectura / Música", note: "Ratitos de desconexión", done: false }
+        ]
+      };
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY_HOBBIES);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items)) return parsed;
+        }
+      } catch (e) {}
+      return defaults;
+    }
+
+    var hobbiesState = loadHobbiesState();
+
+    function saveHobbiesState() {
+      try { localStorage.setItem(STORAGE_KEY_HOBBIES, JSON.stringify(hobbiesState)); } catch (e) {}
+    }
+
+    function addHobbyItem() {
+      var inp = document.getElementById('new-hobby-input');
+      if (!inp) return;
+      var val = inp.value.trim();
+      if (!val) return;
+      hobbiesState.items.unshift({
+        id: "hb_" + Date.now(),
+        name: val,
+        note: "Añadido en Hobbies",
+        done: false
+      });
+      inp.value = '';
+      saveHobbiesState();
+      var sec = document.getElementById('seccion-dinamica');
+      if (sec) renderHobbiesFallback(sec);
+    }
+
+    function toggleHobbyItem(id) {
+      for (var i = 0; i < hobbiesState.items.length; i++) {
+        if (hobbiesState.items[i].id === id) {
+          hobbiesState.items[i].done = !hobbiesState.items[i].done;
+          break;
+        }
+      }
+      saveHobbiesState();
+      var sec = document.getElementById('seccion-dinamica');
+      if (sec) renderHobbiesFallback(sec);
+    }
+
+    function renderHobbiesFallback(container) {
+      var html = '' +
+        '<div style="display:flex; gap:0.4rem; margin-bottom:0.75rem;">' +
+          '<input type="text" id="new-hobby-input" class="profile-input" style="flex:1;" placeholder="Nuevo hobby o ratito libre..." onkeydown="if(event.key===\'Enter\'){event.preventDefault();addHobbyItem();}">' +
+          '<button type="button" class="btn-secondary" onclick="addHobbyItem()">Añadir ➕</button>' +
+        '</div>';
+
+      for (var i = 0; i < hobbiesState.items.length; i++) {
+        var it = hobbiesState.items[i];
+        html += '' +
+          '<div class="task-item-card">' +
+            '<div style="display:flex; align-items:center; gap:0.6rem;">' +
+              '<input type="checkbox" class="task-checkbox" ' + (it.done ? 'checked' : '') + ' onchange="toggleHobbyItem(\'' + escapeAttr(it.id) + '\')">' +
+              '<div class="task-info">' +
+                '<span class="task-title" style="' + (it.done ? 'text-decoration:line-through; opacity:0.6;' : '') + '">' + escapeAttr(it.name) + '</span>' +
+                '<span class="history-item-note">' + escapeAttr(it.note || '') + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      container.innerHTML = html;
+    }
 
     var menuData = {
       yo: [
@@ -283,18 +1122,12 @@
       ]
     };
 
-    function escapeAttr(str) {
-      if (str === null || str === undefined) return "";
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
-    }
-
-    function getUserDisplayName(userKey) {
-      return userKey === 'clara' ? 'Clara' : 'Alejandra';
+    function userHasSection(userKey, sectionName) {
+      var list = menuData[userKey] || [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].name === sectionName) return true;
+      }
+      return false;
     }
 
     function toggleMenu() {
@@ -307,79 +1140,51 @@
     function applyUserLabels() {
       var label = getUserDisplayName(currentUser);
       var initial = currentUser === 'clara' ? 'C' : 'A';
-      var body = document.getElementById('app-body');
-      if (body) body.className = currentUser === 'yo' ? 'theme-yo' : 'theme-clara';
-      var btnYo = document.getElementById('btn-user-yo');
-      var btnClara = document.getElementById('btn-user-clara');
-      if (btnYo) btnYo.classList.toggle('active', currentUser === 'yo');
-      if (btnClara) btnClara.classList.toggle('active', currentUser === 'clara');
-      var menuTitle = document.getElementById('menu-title');
-      if (menuTitle) menuTitle.textContent = 'Secciones de ' + label;
-      var badgeAvatar = document.getElementById('badge-avatar');
-      if (badgeAvatar) badgeAvatar.textContent = initial;
-      var badgeName = document.getElementById('badge-name');
-      if (badgeName) badgeName.textContent = label;
-    }
-
-    function renderMenu() {
-      var menuContainer = document.getElementById('menu-items');
-      if (!menuContainer) return;
-      var items = menuData[currentUser] || menuData.yo;
-      var html = '';
-      for (var i = 0; i < items.length; i++) {
-        html += '<li class="menu-item" onclick="openSection(\'' + escapeAttr(items[i].name) + '\')">' +
-                  '<span>' + items[i].icon + '</span>' +
-                  '<span>' + escapeAttr(items[i].name) + '</span>' +
-                '</li>';
-      }
-      menuContainer.innerHTML = html;
+      document.getElementById('app-body').className = currentUser === 'yo' ? 'theme-yo' : 'theme-clara';
+      document.getElementById('btn-user-yo').classList.toggle('active', currentUser === 'yo');
+      document.getElementById('btn-user-clara').classList.toggle('active', currentUser === 'clara');
+      document.getElementById('menu-title').textContent = 'Secciones de ' + label;
+      document.getElementById('badge-avatar').textContent = initial;
+      document.getElementById('badge-name').textContent = label;
     }
 
     function setUser(user) {
-      currentUser = (user === 'clara') ? 'clara' : 'yo';
-      try { localStorage.setItem(STORAGE_KEY_CURRENT_USER, currentUser); } catch (e) {}
+      currentUser = user;
+      saveCurrentUser(currentUser);
       applyUserLabels();
       refreshUserSummaryCards();
       renderMenu();
+
+      var seccionTab = document.getElementById('tab-seccion');
+      var secTitle = document.getElementById('seccion-titulo');
+      if (seccionTab && seccionTab.classList.contains('show') && secTitle) {
+        var secName = secTitle.textContent.split(' (')[0];
+        if (userHasSection(currentUser, secName)) {
+          openSection(secName);
+        } else {
+          var muroBtn = document.getElementById('nav-muro');
+          switchMainTab('muro', 'Familia Puglia Centeno', muroBtn);
+        }
+      }
+
       var progTab = document.getElementById('tab-progresos');
       if (progTab && progTab.classList.contains('show')) {
         renderProgressCharts();
       }
     }
 
-    function hideAllTabs() {
-      var tabs = document.querySelectorAll('.tab-content');
-      for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('show');
-    }
-
-    function setHeaderTitle(title) {
-      var h1 = document.getElementById('header-title');
-      if (h1) {
-        h1.innerHTML = escapeAttr(title) + ' <span class="db-status-badge" id="db-badge">⚡ Cloud Connected</span>';
+    function renderMenu() {
+      var menuContainer = document.getElementById('menu-items');
+      if (!menuContainer) return;
+      var items = menuData[currentUser];
+      var html = '';
+      for (var i = 0; i < items.length; i++) {
+        html += '<li class="menu-item" onclick="openSection(\'' + items[i].name + '\')">' +
+                  '<span>' + items[i].icon + '</span>' +
+                  '<span>' + items[i].name + '</span>' +
+                '</li>';
       }
-    }
-
-    function switchMainTab(tabId, title, btn, shouldSave) {
-      if (shouldSave === undefined) shouldSave = true;
-      hideAllTabs();
-      var targetTab = document.getElementById('tab-' + tabId);
-      if (targetTab) targetTab.classList.add('show');
-
-      var navItems = document.querySelectorAll('.nav-item');
-      for (var j = 0; j < navItems.length; j++) navItems[j].classList.remove('active');
-      if (btn) btn.classList.add('active');
-
-      setHeaderTitle(title || 'Familia Puglia Centeno');
-
-      if (shouldSave) {
-        try {
-          localStorage.setItem(STORAGE_KEY_ACTIVE_VIEW, JSON.stringify({ mode: 'tab', tabId: tabId, title: title }));
-        } catch (e) {}
-      }
-
-      if (tabId === 'compra') renderShoppingList();
-      if (tabId === 'progresos') renderProgressCharts();
-      if (tabId === 'muro') loadMuroPostsFromCloud();
+      menuContainer.innerHTML = html;
     }
 
     function openSectionDirect(name) {
@@ -394,125 +1199,433 @@
       if (sidebar && sidebar.classList.contains('open')) toggleMenu();
 
       hideAllTabs();
+
       var seccionTab = document.getElementById('tab-seccion');
       if (seccionTab) seccionTab.classList.add('show');
-
       var secTitle = document.getElementById('seccion-titulo');
       if (secTitle) secTitle.textContent = name + ' (' + getUserDisplayName(currentUser) + ')';
 
-      setHeaderTitle(name);
+      var badgeHtml = '<span class="db-status-badge" id="db-badge">⚡ Cloud Connected</span>';
+      document.getElementById('header-title').innerHTML = name + ' ' + badgeHtml;
 
       if (shouldSave) {
-        try {
-          localStorage.setItem(STORAGE_KEY_ACTIVE_VIEW, JSON.stringify({ mode: 'section', sectionName: name }));
-        } catch (e) {}
+        saveActiveView({ mode: 'section', sectionName: name });
       }
 
       var container = document.getElementById('seccion-dinamica');
       if (!container) return;
 
-      var fnMap = {
-        'Turnos': 'renderShiftsCalendarModule',
-        'Entrenamiento': 'renderWorkoutSubmodules',
-        'Limpieza casa': 'renderHouseBattleModule',
-        'Inventario': 'renderInventoryModule',
-        'Cocina': 'renderKitchenModule',
-        'Economía': 'renderEconomyModule',
-        'Biblioteca Mágica': 'renderBibliotecaModule',
-        'Oposición': 'renderOposicionModule',
-        'Hobbies': 'renderHobbiesModule',
-        'Mascota': 'renderMascotaModule',
-        'Chat interno': 'renderChatModule'
-      };
-
-      var fnName = fnMap[name];
-      if (fnName && typeof window[fnName] === 'function') {
-        window[fnName](container);
+      if (name === 'Turnos' && typeof renderShiftsCalendarModule === 'function') {
+        renderShiftsCalendarModule(container);
+      } else if (name === 'Entrenamiento' && typeof renderWorkoutSubmodules === 'function') {
+        renderWorkoutSubmodules(container);
+      } else if (name === 'Limpieza casa' && typeof renderHouseBattleModule === 'function') {
+        renderHouseBattleModule(container);
+      } else if (name === 'Inventario' && typeof renderInventoryModule === 'function') {
+        renderInventoryModule(container);
+      } else if (name === 'Cocina' && typeof renderKitchenModule === 'function') {
+        renderKitchenModule(container);
+      } else if (name === 'Economía' && typeof renderEconomyModule === 'function') {
+        renderEconomyModule(container);
+      } else if (name === 'Biblioteca Mágica' && typeof renderBibliotecaModule === 'function') {
+        renderBibliotecaModule(container);
+      } else if (name === 'Oposición' && typeof renderOposicionModule === 'function') {
+        renderOposicionModule(container);
+      } else if (name === 'Hobbies') {
+        if (typeof window.renderHobbiesModule === 'function') {
+          window.renderHobbiesModule(container);
+        } else {
+          container.innerHTML = '<p style="color:#f87171;">No se ha cargado hobbies/hobbies.js. Revisa la ruta o haz Ctrl+F5.</p>';
+        }
+      } else if (name === 'Mascota') {
+        if (typeof renderMascotaModule === 'function') renderMascotaModule(container);
+        else renderMascotaFallback(container);
+      } else if (name === 'Chat interno' && typeof renderChatModule === 'function') {
+        renderChatModule(container);
       } else {
-        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">Módulo "' + escapeAttr(name) + '" listo para conectar o abrir.</p>';
+        container.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">Panel de ' + escapeAttr(name) + ' adaptado.</p>';
       }
     }
 
-    function handleMuroStat1Click() {
-      openSectionDirect(currentUser === 'yo' ? 'Oposición' : 'Turnos');
+    function hideAllTabs() {
+      var tabs = document.querySelectorAll('.tab-content');
+      for (var i = 0; i < tabs.length; i++) tabs[i].classList.remove('show');
     }
 
-    function getOpoProgressText() {
+    function getRealWorkoutStatsForUser(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      var sessionsCount = 0;
       try {
-        var raw = localStorage.getItem("fpc_opo_themes_v2");
-        if (raw) {
-          var arr = JSON.parse(raw);
-          if (Array.isArray(arr) && arr.length === 50) {
-            var count = arr.filter(function(t) {
-              return t && (t.status === "dominado" || t.status === "repaso");
-            }).length;
-            return count + " / 50 temas";
+        var rawLoads = localStorage.getItem("fpc_workout_progress_loads_v1");
+        if (rawLoads) {
+          var parsedLoads = JSON.parse(rawLoads);
+          if (parsedLoads && Array.isArray(parsedLoads[profileKey])) {
+            sessionsCount = parsedLoads[profileKey].length;
           }
         }
       } catch (e) {}
-      return "0 / 50 temas";
+
+      var streakCount = 0;
+      var weeklyCount = 0;
+      try {
+        var rawStreak = localStorage.getItem("fpc_workout_streak_tracker_v2");
+        if (rawStreak) {
+          var parsedStreak = JSON.parse(rawStreak);
+          if (parsedStreak && parsedStreak[profileKey]) {
+            streakCount = Number(parsedStreak[profileKey].currentStreak) || 0;
+            weeklyCount = Number(parsedStreak[profileKey].weeklySessions) || 0;
+          }
+        }
+      } catch (e) {}
+
+      return { sessions: sessionsCount, streak: streakCount, weekly: weeklyCount };
     }
 
-    function refreshUserSummaryCards() {
-      var stat1Title = document.getElementById('stat-1-title');
-      var stat1Val = document.getElementById('stat-1-val');
-      if (stat1Title && stat1Val) {
-        if (currentUser === 'yo') {
-          stat1Title.textContent = 'Oposición';
-          stat1Val.textContent = getOpoProgressText();
-        } else {
-          stat1Title.textContent = 'Turno Clara';
-          stat1Val.textContent = 'Ver cuadrante';
+    function resetProgressWorkoutAndStreak() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawLoads = localStorage.getItem("fpc_workout_progress_loads_v1");
+        var loadsObj = rawLoads ? JSON.parse(rawLoads) : { yo: [], clara: [] };
+        if (!loadsObj || typeof loadsObj !== 'object') loadsObj = { yo: [], clara: [] };
+        loadsObj[profileKey] = [];
+        localStorage.setItem("fpc_workout_progress_loads_v1", JSON.stringify(loadsObj));
+        if (typeof workoutProgressLoads === 'object' && workoutProgressLoads) {
+          workoutProgressLoads[profileKey] = [];
         }
-      }
-      var stat2Val = document.getElementById('stat-2-val');
-      if (stat2Val) {
-        try {
-          var rawB = localStorage.getItem(STORAGE_KEY_BATTLE);
-          if (rawB) {
-            var b = JSON.parse(rawB);
-            if (b && b.daily && b.monthly) {
-              stat2Val.innerHTML = "Hoy: A " + (b.daily.yo || 0) + " | C " + (b.daily.clara || 0) + "<br>Mes: A " + (b.monthly.yo || 0) + " | C " + (b.monthly.clara || 0);
+      } catch (e) {}
+
+      try {
+        var rawStreak = localStorage.getItem("fpc_workout_streak_tracker_v2");
+        var stObj = rawStreak ? JSON.parse(rawStreak) : {};
+        if (!stObj || typeof stObj !== 'object') stObj = {};
+        var now = new Date();
+        var dateCopy = new Date(now.getTime());
+        dateCopy.setHours(0, 0, 0, 0);
+        dateCopy.setDate(dateCopy.getDate() + 4 - (dateCopy.getDay() || 7));
+        var yr = dateCopy.getFullYear();
+        var yrStart = new Date(yr, 0, 1);
+        var wkNo = Math.ceil((((dateCopy - yrStart) / 86400000) + 1) / 7);
+        var wkKey = yr + "-W" + (wkNo < 10 ? "0" : "") + wkNo;
+        stObj[profileKey] = { currentStreak: 0, currentWeekKey: wkKey, weeklySessions: 0, goalBonusAwarded: false };
+        localStorage.setItem("fpc_workout_streak_tracker_v2", JSON.stringify(stObj));
+        if (typeof streakTracker === 'object' && streakTracker) {
+          streakTracker[profileKey] = stObj[profileKey];
+        }
+      } catch (e) {}
+
+      renderProgressCharts();
+    }
+
+    function getDailyCaloriesHistoryForUser(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      var list = [];
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        if (!rawNut) return list;
+        var parsedNut = JSON.parse(rawNut);
+        var userDays = (parsedNut && parsedNut[profileKey] && typeof parsedNut[profileKey] === 'object')
+          ? parsedNut[profileKey]
+          : {};
+
+        var deltas = { mantenimiento: 0, perdida: -400, masa: 300 };
+        var dateKeys = Object.keys(userDays).sort().reverse();
+
+        for (var i = 0; i < dateKeys.length; i++) {
+          var dKey = dateKeys[i];
+          var rec = userDays[dKey];
+          if (!rec || typeof rec !== 'object') continue;
+
+          var consumed = 0;
+          var prot = 0;
+          var carbs = 0;
+          var fat = 0;
+          var meals = rec.meals || {};
+          var slotNames = ['desayuno', 'almuerzo', 'merienda', 'cena'];
+
+          for (var s = 0; s < slotNames.length; s++) {
+            var arr = meals[slotNames[s]];
+            if (Array.isArray(arr)) {
+              for (var j = 0; j < arr.length; j++) {
+                var it = arr[j];
+                consumed += Number(it.kcal) || 0;
+                prot += Number(it.protein) || 0;
+                carbs += Number(it.carbs) || 0;
+                fat += Number(it.fat) || 0;
+              }
             }
           }
-        } catch (e) {}
-      }
-    }
 
-    function loadShoppingList() {
-      try {
-        var raw = localStorage.getItem(STORAGE_KEY_SHOPPING);
-        if (raw) return JSON.parse(raw);
+          var maint = Number(rec.maintenanceKcal) || 2000;
+          var delta = deltas[rec.goalMode] !== undefined ? deltas[rec.goalMode] : 0;
+          var target = Math.max(900, maint + delta);
+          var watchKcal = Math.max(0, Number(rec.watchBurnedKcal) || 0);
+          var balanceVsTarget = Math.round(consumed - target);
+          var diffVsWatch = Math.round(consumed - watchKcal);
+
+          list.push({
+            dateKey: dKey,
+            consumed: Math.round(consumed),
+            target: Math.round(target),
+            watchKcal: Math.round(watchKcal),
+            protein: Math.round(prot * 10) / 10,
+            carbs: Math.round(carbs * 10) / 10,
+            fat: Math.round(fat * 10) / 10,
+            balanceVsTarget: balanceVsTarget,
+            diffVsWatch: diffVsWatch
+          });
+        }
       } catch (e) {}
-      return [
-        { id: "s1", name: "Leche semi deslactosada", bought: false },
-        { id: "s2", name: "Yogures naturales", bought: true },
-        { id: "s3", name: "Manzanas", bought: false }
-      ];
+      return list;
     }
 
-    var shoppingList = loadShoppingList();
+    function deleteProgressNutritionDay(dateKey) {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        if (!rawNut) return;
+        var parsedNut = JSON.parse(rawNut);
+        if (parsedNut && parsedNut[profileKey] && parsedNut[profileKey][dateKey]) {
+          delete parsedNut[profileKey][dateKey];
+          localStorage.setItem("fpc_workout_nutrition_log_v1", JSON.stringify(parsedNut));
+          if (typeof nutritionLog === 'object' && nutritionLog && nutritionLog[profileKey]) {
+            delete nutritionLog[profileKey][dateKey];
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
 
-    function saveShoppingList() {
-      try { localStorage.setItem(STORAGE_KEY_SHOPPING, JSON.stringify(shoppingList)); } catch (e) {}
+    function clearProgressNutritionHistory() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawNut = localStorage.getItem("fpc_workout_nutrition_log_v1");
+        var parsedNut = rawNut ? JSON.parse(rawNut) : { yo: {}, clara: {} };
+        if (!parsedNut || typeof parsedNut !== 'object') parsedNut = { yo: {}, clara: {} };
+        parsedNut[profileKey] = {};
+        localStorage.setItem("fpc_workout_nutrition_log_v1", JSON.stringify(parsedNut));
+        if (typeof nutritionLog === 'object' && nutritionLog) {
+          nutritionLog[profileKey] = {};
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function getWeightHistoryForProgress(userKey) {
+      var profileKey = (userKey === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        if (!rawProf) return [];
+        var parsedProf = JSON.parse(rawProf);
+        if (parsedProf && parsedProf[profileKey] && Array.isArray(parsedProf[profileKey].weightHistory)) {
+          return parsedProf[profileKey].weightHistory;
+        }
+      } catch (e) {}
+      return [];
+    }
+
+    function deleteProgressWeightEntry(entryId) {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        if (!rawProf) return;
+        var parsedProf = JSON.parse(rawProf);
+        if (parsedProf && parsedProf[profileKey] && Array.isArray(parsedProf[profileKey].weightHistory)) {
+          parsedProf[profileKey].weightHistory = parsedProf[profileKey].weightHistory.filter(function(w) {
+            return w.id !== entryId;
+          });
+          localStorage.setItem("fpc_workout_body_profile_v1", JSON.stringify(parsedProf));
+          if (typeof bodyProfileLog === 'object' && bodyProfileLog && bodyProfileLog[profileKey]) {
+            bodyProfileLog[profileKey].weightHistory = parsedProf[profileKey].weightHistory;
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function clearProgressWeightHistory() {
+      var profileKey = (currentUser === 'clara') ? 'clara' : 'yo';
+      try {
+        var rawProf = localStorage.getItem("fpc_workout_body_profile_v1");
+        var parsedProf = rawProf ? JSON.parse(rawProf) : {};
+        if (parsedProf && parsedProf[profileKey]) {
+          parsedProf[profileKey].weightHistory = [];
+          localStorage.setItem("fpc_workout_body_profile_v1", JSON.stringify(parsedProf));
+          if (typeof bodyProfileLog === 'object' && bodyProfileLog && bodyProfileLog[profileKey]) {
+            bodyProfileLog[profileKey].weightHistory = [];
+          }
+        }
+      } catch (e) {}
+      renderProgressCharts();
+    }
+
+    function renderProgressCharts() {
+      var container = document.getElementById('progresos-dinamica');
+      if (!container) return;
+
+      var profileLabel = getUserDisplayName(currentUser);
+      var yoEco = economyData.profiles.yo;
+      var claraEco = economyData.profiles.clara;
+
+      var totalIncome = toNumberStrict(yoEco.monthlyIncome, 0) + toNumberStrict(claraEco.monthlyIncome, 0);
+      var totalFixed = getPersonFixedTotal(yoEco) + getPersonFixedTotal(claraEco);
+      var totalSpentVar = getPersonEffectiveSpent(yoEco) + getPersonEffectiveSpent(claraEco);
+      var totalHormiga = getPersonHormigaTotal(yoEco) + getPersonHormigaTotal(claraEco);
+      var maxBar = Math.max(100, totalIncome, totalFixed + totalSpentVar);
+
+      var incPct = Math.min(100, Math.round((totalIncome / maxBar) * 100));
+      var fixPct = Math.min(100, Math.round((totalFixed / maxBar) * 100));
+      var varPct = Math.min(100, Math.round((totalSpentVar / maxBar) * 100));
+      var horPct = Math.min(100, Math.round((totalHormiga / Math.max(1, totalSpentVar)) * 100));
+
+      var wStats = getRealWorkoutStatsForUser(currentUser);
+      var opoProgLabel = getOpoProgressText();
+      var opoNum = parseInt(opoProgLabel, 10) || 0;
+      var opoPct = Math.min(100, Math.round((opoNum / 50) * 100));
+
+      var calHistory = getDailyCaloriesHistoryForUser(currentUser);
+      var calHistoryHtml = "";
+      if (calHistory.length === 0) {
+        calHistoryHtml = '<p style="font-size:0.78rem; color:var(--text-muted); margin-top:0.45rem;">Aún no hay días registrados en la calculadora de calorías de ' + escapeAttr(profileLabel) + '.</p>';
+      } else {
+        calHistoryHtml = calHistory.slice(0, 14).map(function(day) {
+          var balTxt = day.balanceVsTarget > 0
+            ? ("+" + day.balanceVsTarget + " kcal vs obj.")
+            : (day.balanceVsTarget < 0 ? (day.balanceVsTarget + " kcal margen") : "En objetivo");
+          var watchTxt = day.watchKcal > 0 ? (" · Reloj: " + day.watchKcal + " kcal") : "";
+          return '' +
+            '<div class="history-item-card" style="margin-top:0.45rem;">' +
+              '<div class="history-item-top">' +
+                '<span><b>' + escapeAttr(day.dateKey) + '</b> · Consumidas: <b>' + day.consumed + '</b> / ' + day.target + ' kcal' + escapeAttr(watchTxt) + '</span>' +
+                '<span style="display:flex; align-items:center; gap:0.4rem;">' +
+                  '<span style="font-size:0.76rem; color:#fbbf24;">' + escapeAttr(balTxt) + '</span>' +
+                  '<button type="button" class="inv-btn-mini" style="font-size:0.68rem; color:#f87171;" title="Borrar este día" onclick="deleteProgressNutritionDay(\'' + escapeAttr(day.dateKey) + '\')">✕</button>' +
+                '</span>' +
+              '</div>' +
+              '<div class="history-item-note">Macros: P ' + day.protein + 'g · HC ' + day.carbs + 'g · G ' + day.fat + 'g</div>' +
+            '</div>';
+        }).join("");
+      }
+
+      var weightHist = getWeightHistoryForProgress(currentUser);
+      var weightHtml = "";
+      if (weightHist.length === 0) {
+        weightHtml = '<p style="font-size:0.78rem; color:var(--text-muted); margin-top:0.45rem;">Aún no hay registros de peso guardados para ' + escapeAttr(profileLabel) + '.</p>';
+      } else {
+        weightHtml = weightHist.slice(0, 12).map(function(wItem, idx) {
+          var diffTxt = "";
+          if (idx < weightHist.length - 1) {
+            var diffVal = Math.round((wItem.weightKg - weightHist[idx + 1].weightKg) * 10) / 10;
+            diffTxt = " (" + (diffVal > 0 ? "+" + diffVal : diffVal) + " kg)";
+          }
+          return '' +
+            '<div class="history-item-card" style="margin-top:0.45rem;">' +
+              '<div class="history-item-top">' +
+                '<span><b>' + escapeAttr(wItem.weightKg) + ' kg</b>' + escapeAttr(diffTxt) + (wItem.note ? ' · ' + escapeAttr(wItem.note) : '') + '</span>' +
+                '<span style="display:flex; align-items:center; gap:0.4rem;">' +
+                  '<span style="font-size:0.75rem; color:var(--text-muted);">' + escapeAttr(wItem.date) + '</span>' +
+                  '<button type="button" class="inv-btn-mini" style="font-size:0.68rem; color:#f87171;" title="Borrar registro de peso" onclick="deleteProgressWeightEntry(\'' + escapeAttr(wItem.id) + '\')">✕</button>' +
+                '</span>' +
+              '</div>' +
+            '</div>';
+        }).join("");
+      }
+
+      var html = '' +
+        '<div class="card">' +
+          '<h3>💶 Gráfica de Economía de Casa</h3>' +
+          '<p style="color:var(--text-muted); font-size:0.78rem; margin-top:0.25rem; margin-bottom:0.75rem;">Comparativa conjunta de ingresos, gastos fijos, variables y peso de los gastos hormiga.</p>' +
+          '<div class="chart-block">' +
+            '<div class="chart-row">' +
+              '<div class="chart-label-line"><span>Ingresos Totales Mes</span><span>' + totalIncome.toFixed(0) + ' €</span></div>' +
+              '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + incPct + '%;"></div></div>' +
+            '</div>' +
+            '<div class="chart-row">' +
+              '<div class="chart-label-line"><span>Gastos Fijos y Envíos</span><span>' + totalFixed.toFixed(0) + ' €</span></div>' +
+              '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + fixPct + '%;"></div></div>' +
+            '</div>' +
+            '<div class="chart-row">' +
+              '<div class="chart-label-line"><span>Gasto Variable + Hormiga</span><span>' + totalSpentVar.toFixed(2) + ' €</span></div>' +
+              '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + varPct + '%;"></div></div>' +
+            '</div>' +
+            '<div class="chart-row">' +
+              '<div class="chart-label-line"><span>Gastos Hormiga (' + horPct + '% del variable)</span><span>' + totalHormiga.toFixed(2) + ' €</span></div>' +
+              '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + horPct + '%;"></div></div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<h3>🎯 Progreso de Metas de Ahorro</h3>';
+
+      var goals = economyData.savingsGoals || [];
+      if (goals.length === 0) {
+        html += '<p style="font-size:0.8rem; color:var(--text-muted); margin-top:0.4rem;">Añade metas desde Economía para ver su barra aquí.</p>';
+      } else {
+        for (var g = 0; g < goals.length; g++) {
+          var gl = goals[g];
+          var gTarget = Math.max(1, toNumberStrict(gl.target, 1));
+          var gCurr = Math.max(0, toNumberStrict(gl.current, 0));
+          var gPct = Math.min(100, Math.round((gCurr / gTarget) * 100));
+          html += '<div class="chart-row">' +
+                    '<div class="chart-label-line"><span>' + escapeAttr(gl.icon) + ' ' + escapeAttr(gl.name) + '</span><span>' + gCurr + ' / ' + gTarget + ' € (' + gPct + '%)</span></div>' +
+                    '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + gPct + '%;"></div></div>' +
+                  '</div>';
+        }
+      }
+      html += '</div>' +
+
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>📚 y 🏋️‍♀️ Progreso Oposición & Entrenamientos</h3>' +
+            '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="resetProgressWorkoutAndStreak()">🔄 Reiniciar entrenos y racha</button>' +
+          '</div>' +
+          '<div class="chart-row" style="margin-top:0.6rem;">' +
+            '<div class="chart-label-line"><span>Temario Oposición (' + opoProgLabel + ')</span><span>' + opoPct + '%</span></div>' +
+            '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + opoPct + '%;"></div></div>' +
+          '</div>' +
+          '<div class="chart-row">' +
+            '<div class="chart-label-line"><span>Entrenos Acumulados (' + escapeAttr(profileLabel) + ')</span><span>' + wStats.sessions + ' sesiones · Racha ' + wStats.streak + '</span></div>' +
+            '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + Math.min(100, wStats.sessions * 4) + '%;"></div></div>' +
+          '</div>' +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>🔥 Historial Diario de Calorías y Reloj · ' + escapeAttr(profileLabel) + '</h3>' +
+            (calHistory.length > 0 ? '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="clearProgressNutritionHistory()">🧹 Limpiar historial</button>' : '') +
+          '</div>' +
+          calHistoryHtml +
+        '</div>' +
+
+        '<div class="card">' +
+          '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem; flex-wrap:wrap;">' +
+            '<h3>⚖️ Evolución de Peso · ' + escapeAttr(profileLabel) + '</h3>' +
+            (weightHist.length > 0 ? '<button type="button" class="btn-secondary" style="font-size:0.72rem;" onclick="clearProgressWeightHistory()">🗑️ Borrar peso</button>' : '') +
+          '</div>' +
+          weightHtml +
+        '</div>';
+
+      container.innerHTML = html;
     }
 
     function renderShoppingList() {
       var listEl = document.getElementById('shopping-list-container');
       if (!listEl) return;
-      if (!shoppingList.length) {
+
+      if (shoppingList.length === 0) {
         listEl.innerHTML = '<p style="font-size:0.8rem; color:var(--text-muted);">No hay productos en la lista de la compra.</p>';
         return;
       }
+
       var html = '';
       for (var i = 0; i < shoppingList.length; i++) {
         var item = shoppingList[i];
         html += '<div class="task-item-card">' +
                   '<div style="display:flex; align-items:center; gap:0.6rem;">' +
-                    '<input type="checkbox" class="task-checkbox" ' + (item.bought ? 'checked' : '') + ' onchange="toggleShopItem(\'' + escapeAttr(item.id) + '\')">' +
+                    '<input type="checkbox" class="task-checkbox" ' + (item.bought ? 'checked' : '') + ' onchange="toggleShopItem(\'' + item.id + '\')">' +
                     '<span class="task-title" style="' + (item.bought ? 'text-decoration:line-through; opacity:0.6;' : '') + '">' + escapeAttr(item.name) + '</span>' +
                   '</div>' +
-                  '<button type="button" class="inv-btn-mini" onclick="removeShopItem(\'' + escapeAttr(item.id) + '\')">🗑️</button>' +
+                  '<button class="inv-btn-mini" onclick="removeShopItem(\'' + item.id + '\')">🗑️</button>' +
                 '</div>';
       }
       listEl.innerHTML = html;
@@ -523,7 +1636,13 @@
       if (!input) return;
       var val = input.value.trim();
       if (!val) return;
-      shoppingList.unshift({ id: "s_" + Date.now(), name: val, bought: false });
+
+      shoppingList.unshift({
+        id: "s_" + Date.now(),
+        name: val,
+        bought: false
+      });
+
       saveShoppingList();
       input.value = '';
       renderShoppingList();
@@ -541,50 +1660,57 @@
     }
 
     function removeShopItem(id) {
-      shoppingList = shoppingList.filter(function(x) { return x.id !== id; });
+      for (var i = 0; i < shoppingList.length; i++) {
+        if (shoppingList[i].id === id) {
+          shoppingList.splice(i, 1);
+          break;
+        }
+      }
       saveShoppingList();
       renderShoppingList();
     }
 
     function dumpBoughtToInventory() {
-      var bought = shoppingList.filter(function(x) { return x.bought; });
-      if (!bought.length) {
+      var boughtItems = shoppingList.filter(function(x) { return x.bought; });
+      if (boughtItems.length === 0) {
         alert("No hay ningún producto marcado como comprado para pasar al inventario.");
         return;
       }
-      var inv = [];
-      try {
-        var raw = localStorage.getItem(STORAGE_KEY_INVENTORY);
-        if (raw) inv = JSON.parse(raw);
-      } catch (e) {}
-      if (!Array.isArray(inv)) inv = [];
-      for (var i = 0; i < bought.length; i++) {
-        inv.push({ id: "inv_" + Date.now() + "_" + i, name: bought[i].name, qty: 1, zone: "Nevera 🧊" });
+
+      for (var i = 0; i < boughtItems.length; i++) {
+        inventoryData.push({
+          id: "inv_dump_" + Date.now() + "_" + i,
+          name: boughtItems[i].name,
+          qty: 1,
+          zone: "Nevera 🧊"
+        });
       }
-      try { localStorage.setItem(STORAGE_KEY_INVENTORY, JSON.stringify(inv)); } catch (e) {}
+
       shoppingList = shoppingList.filter(function(x) { return !x.bought; });
+      saveInventory();
       saveShoppingList();
       renderShoppingList();
-      alert("✔ Productos comprados volcados al Inventario.");
+      alert("✔ ¡Productos comprados volcados con éxito al Inventario!");
     }
 
-    function renderProgressCharts() {
-      var container = document.getElementById('progresos-dinamica');
-      if (!container) return;
-      var opoTxt = getOpoProgressText();
-      var opoNum = parseInt(opoTxt, 10) || 0;
-      var opoPct = Math.min(100, Math.round((opoNum / 50) * 100));
+    function switchMainTab(tabId, title, btn, shouldSave) {
+      if (shouldSave === undefined) shouldSave = true;
+      hideAllTabs();
+      var targetTab = document.getElementById('tab-' + tabId);
+      if (targetTab) targetTab.classList.add('show');
+      var navItems = document.querySelectorAll('.nav-item');
+      for (var j = 0; j < navItems.length; j++) navItems[j].classList.remove('active');
+      if (btn) btn.classList.add('active');
+      var badgeHtml = '<span class="db-status-badge" id="db-badge">⚡ Cloud Connected</span>';
+      document.getElementById('header-title').innerHTML = title + ' ' + badgeHtml;
 
-      container.innerHTML =
-        '<div class="card">' +
-          '<h3>📈 Progresos · ' + escapeAttr(getUserDisplayName(currentUser)) + '</h3>' +
-          '<div class="chart-block">' +
-            '<div class="chart-row">' +
-              '<div class="chart-label-line"><span>Oposición (' + escapeAttr(opoTxt) + ')</span><span>' + opoPct + '%</span></div>' +
-              '<div class="progress-bar-bg"><div class="progress-bar-fill" style="width:' + opoPct + '%;"></div></div>' +
-            '</div>' +
-          '</div>' +
-        '</div>';
+      if (shouldSave) {
+        saveActiveView({ mode: 'tab', tabId: tabId, title: title });
+      }
+
+      if (tabId === 'compra') renderShoppingList();
+      if (tabId === 'progresos') renderProgressCharts();
+      if (tabId === 'muro') loadMuroPostsFromCloud();
     }
 
     function setMuroSyncStatus(msg, isWarning) {
@@ -607,13 +1733,16 @@
 
     function saveMuroPostsLocal(posts) {
       muroPostsCache = Array.isArray(posts) ? posts : [];
-      try { localStorage.setItem(STORAGE_KEY_MURO_POSTS, JSON.stringify(muroPostsCache)); } catch (e) {}
+      try {
+        localStorage.setItem(STORAGE_KEY_MURO_POSTS, JSON.stringify(muroPostsCache));
+      } catch (e) {}
     }
 
     function mergePostsLists(cloudPosts, localPosts) {
       var map = {};
       var all = [];
       var sources = [Array.isArray(cloudPosts) ? cloudPosts : [], Array.isArray(localPosts) ? localPosts : []];
+
       for (var s = 0; s < sources.length; s++) {
         for (var i = 0; i < sources[s].length; i++) {
           var p = sources[s][i];
@@ -624,9 +1753,13 @@
           }
         }
       }
+
       all.sort(function(a, b) {
-        return (new Date(b.createdAt || 0).getTime() || 0) - (new Date(a.createdAt || 0).getTime() || 0);
+        var ta = new Date(a.createdAt || 0).getTime() || 0;
+        var tb = new Date(b.createdAt || 0).getTime() || 0;
+        return tb - ta;
       });
+
       return all;
     }
 
@@ -635,7 +1768,12 @@
       try {
         var d = new Date(isoStr);
         if (isNaN(d.getTime())) return String(isoStr);
-        return d.toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+        return d.toLocaleString("es-ES", {
+          day: "2-digit",
+          month: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit"
+        });
       } catch (e) {
         return "Ahora mismo";
       }
@@ -644,6 +1782,7 @@
     function renderMuroFeed() {
       var feed = document.getElementById("feed-list");
       if (!feed) return;
+
       if (!muroPostsCache || muroPostsCache.length === 0) {
         feed.innerHTML =
           '<div class="card">' +
@@ -658,14 +1797,17 @@
           '</div>';
         return;
       }
+
       var html = "";
       for (var i = 0; i < muroPostsCache.length; i++) {
         var p = muroPostsCache[i];
         var author = p.author || "Alejandra";
         var initial = author.charAt(0).toUpperCase() || "A";
+        var timeLabel = formatPostTimeLabel(p.createdAt);
         var imgHTML = p.image
           ? '<img src="' + p.image + '" style="width:100%; max-height:250px; object-fit:cover; border-radius:var(--card-radius); margin-bottom:0.75rem;" alt="Foto del muro">'
           : "";
+
         html +=
           '<div class="card">' +
             '<div class="post-header" style="justify-content:space-between;">' +
@@ -673,7 +1815,7 @@
                 '<div class="avatar">' + escapeAttr(initial) + '</div>' +
                 '<div>' +
                   '<div class="post-author">' + escapeAttr(author) + '</div>' +
-                  '<div class="post-time">' + escapeAttr(formatPostTimeLabel(p.createdAt)) + '</div>' +
+                  '<div class="post-time">' + escapeAttr(timeLabel) + '</div>' +
                 '</div>' +
               '</div>' +
               '<button type="button" class="inv-btn-mini" title="Borrar nota" onclick="deleteMuroPost(\'' + escapeAttr(p.id) + '\')">🗑️</button>' +
@@ -682,6 +1824,7 @@
             imgHTML +
           '</div>';
       }
+
       feed.innerHTML = html;
     }
 
@@ -691,10 +1834,13 @@
         setMuroSyncStatus("Guardado en este dispositivo.", false);
         return;
       }
+
       var nowIso = new Date().toISOString();
+      setMuroSyncStatus("Guardado en este dispositivo · Comprobando nube...", false);
+
       supabaseClient
         .from("app_records")
-        .select("id")
+        .select("id, updated_at")
         .eq("household_id", HOUSEHOLD_ID)
         .eq("record_type", "muro_posts")
         .order("updated_at", { ascending: false })
@@ -704,27 +1850,46 @@
             setMuroSyncStatus("Guardado aquí · Nube sin respuesta (" + existingRes.error.message + ")", true);
             return;
           }
+
           var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
+
           if (existingRow && existingRow.id) {
             return supabaseClient
               .from("app_records")
-              .update({ data: muroPostsCache, scope: "shared", updated_at: nowIso })
+              .update({
+                data: muroPostsCache,
+                scope: "shared",
+                updated_at: nowIso
+              })
               .eq("id", existingRow.id)
               .then(function(updRes) {
-                if (updRes.error) setMuroSyncStatus("Guardado aquí · Nube no actualizada (" + updRes.error.message + ")", true);
-                else setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
+                if (updRes.error) {
+                  setMuroSyncStatus("Guardado aquí · Nube no actualizada (" + updRes.error.message + ")", true);
+                } else {
+                  setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
+                }
               });
           }
+
           return supabaseClient
             .from("app_records")
-            .insert({ household_id: HOUSEHOLD_ID, record_type: "muro_posts", scope: "shared", data: muroPostsCache, updated_at: nowIso })
+            .insert({
+              household_id: HOUSEHOLD_ID,
+              record_type: "muro_posts",
+              scope: "shared",
+              data: muroPostsCache,
+              updated_at: nowIso
+            })
             .then(function(insRes) {
-              if (insRes.error) setMuroSyncStatus("Guardado aquí · Nube no guardada (" + insRes.error.message + ")", true);
-              else setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
+              if (insRes.error) {
+                setMuroSyncStatus("Guardado aquí · Nube no guardada (" + insRes.error.message + ")", true);
+              } else {
+                setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
+              }
             });
         })
         .catch(function() {
-          setMuroSyncStatus("Guardado en este dispositivo · Sin conexión con la nube.", true);
+          setMuroSyncStatus("Guardado en este dispositivo · Sin conexión con la nube ahora mismo.", true);
         });
     }
 
@@ -732,6 +1897,7 @@
       var localPosts = loadMuroPostsLocal();
       muroPostsCache = localPosts;
       renderMuroFeed();
+
       if (!supabaseClient) return;
 
       supabaseClient
@@ -746,6 +1912,7 @@
             setMuroSyncStatus("Modo local activo · Sin conexión con la nube.", true);
             return;
           }
+
           var cloudMerged = [];
           if (Array.isArray(res.data)) {
             for (var r = 0; r < res.data.length; r++) {
@@ -754,6 +1921,7 @@
               }
             }
           }
+
           var combined = mergePostsLists(cloudMerged, localPosts);
           if (combined.length > 0) {
             saveMuroPostsLocal(combined);
@@ -762,35 +1930,35 @@
           }
         })
         .catch(function() {
-          setMuroSyncStatus("Modo local activo · Sin conexión con la nube.", true);
+          setMuroSyncStatus("Modo local activo · Sin conexión con la nube ahora mismo.", true);
         });
     }
 
     function deleteMuroPost(postId) {
-      muroPostsCache = muroPostsCache.filter(function(item) { return String(item.id) !== String(postId); });
+      muroPostsCache = muroPostsCache.filter(function(item) {
+        return String(item.id) !== String(postId);
+      });
       renderMuroFeed();
       syncMuroPostsToCloud();
     }
 
     function previewPhoto(event) {
-      var file = event.target.files && event.target.files[0];
-      if (!file) return;
-      var reader = new FileReader();
-      reader.onload = function(e) {
-        currentPhotoBase64 = e.target.result;
-        var imgPreview = document.getElementById('preview-img');
-        if (imgPreview) {
+      var file = event.target.files[0];
+      if (file) {
+        var reader = new FileReader();
+        reader.onload = function(e) {
+          currentPhotoBase64 = e.target.result;
+          var imgPreview = document.getElementById('preview-img');
           imgPreview.src = currentPhotoBase64;
           imgPreview.style.display = 'block';
-        }
-      };
-      reader.readAsDataURL(file);
+        };
+        reader.readAsDataURL(file);
+      }
     }
 
     function addPost(e) {
       e.preventDefault();
       var input = document.getElementById('post-text');
-      if (!input) return;
       var val = input.value.trim();
       if (!val && !currentPhotoBase64) return;
 
@@ -808,16 +1976,37 @@
 
       input.value = '';
       currentPhotoBase64 = null;
-      var prev = document.getElementById('preview-img');
-      if (prev) prev.style.display = 'none';
-      var fIn = document.getElementById('file-input');
-      if (fIn) fIn.value = '';
+      document.getElementById('preview-img').style.display = 'none';
+      document.getElementById('file-input').value = '';
+    }
+
+    function restoreSavedView() {
+      var saved = loadActiveView();
+      if (saved && saved.mode === 'section' && saved.sectionName) {
+        if (!userHasSection(currentUser, saved.sectionName)) {
+          saveActiveView({ mode: 'tab', tabId: 'muro', title: 'Familia Puglia Centeno' });
+          var muroBtn = document.getElementById('nav-muro');
+          switchMainTab('muro', 'Familia Puglia Centeno', muroBtn, false);
+          return;
+        }
+        var navItems = document.querySelectorAll('.nav-item');
+        for (var j = 0; j < navItems.length; j++) navItems[j].classList.remove('active');
+        openSection(saved.sectionName, false);
+        return;
+      }
+
+      if (saved && saved.mode === 'tab' && saved.tabId) {
+        var btnId = saved.tabId === 'progresos' ? 'nav-prog' : (saved.tabId === 'compra' ? 'nav-compra' : 'nav-muro');
+        var targetBtn = document.getElementById(btnId);
+        switchMainTab(saved.tabId, saved.title || 'Familia Puglia Centeno', targetBtn, false);
+      }
     }
 
     applyUserLabels();
     renderMenu();
     refreshUserSummaryCards();
     loadMuroPostsFromCloud();
+    restoreSavedView();
   </script>
 </body>
 </html>
