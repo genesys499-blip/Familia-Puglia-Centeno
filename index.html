@@ -231,9 +231,59 @@
     .nav-item.active { color: var(--accent); }
 
     .db-status-badge { font-size: 0.7rem; font-weight: 600; padding: 2px 6px; border-radius: 10px; margin-left: 0.5rem; background: rgba(16,185,129,0.2); color: #10b981; border: 1px solid #10b981; }
+
+    /* Acceso real con Supabase Auth */
+    #auth-screen {
+      position: fixed; inset: 0; z-index: 99999; display: flex;
+      align-items: center; justify-content: center; padding: 1.25rem;
+      background: radial-gradient(circle at top, #26345d 0%, #0b1020 58%, #070b15 100%);
+      color: #f8fafc; font-family: var(--font-family);
+    }
+    #auth-screen .auth-card {
+      width: 100%; max-width: 420px; padding: 1.6rem;
+      border: 1px solid rgba(148,163,184,.28); border-radius: 20px;
+      background: rgba(15,23,42,.94); box-shadow: 0 24px 70px rgba(0,0,0,.4);
+    }
+    #auth-screen h2 { margin: 0 0 .45rem; font-size: 1.45rem; }
+    #auth-screen p { margin: 0 0 1.2rem; color: #cbd5e1; font-size: .9rem; line-height: 1.45; }
+    #auth-screen label { display:block; margin:.8rem 0 .35rem; font-size:.8rem; font-weight:700; color:#e2e8f0; }
+    #auth-screen input {
+      box-sizing:border-box; width:100%; padding:.8rem .9rem; border-radius:10px;
+      border:1px solid #475569; background:#0b1222; color:#f8fafc; font-size:1rem;
+    }
+    #auth-screen input:focus { outline:2px solid #818cf8; border-color:#818cf8; }
+    #auth-screen button {
+      width:100%; margin-top:1.1rem; padding:.85rem 1rem; border:0; border-radius:10px;
+      background:#6366f1; color:white; font-size:.95rem; font-weight:800; cursor:pointer;
+    }
+    #auth-screen button:disabled { opacity:.65; cursor:wait; }
+    #auth-status { min-height:1.3rem; margin-top:.85rem; color:#fca5a5; font-size:.82rem; }
+    .auth-logout-btn {
+      margin-left:.5rem; border:1px solid var(--border); border-radius:9px;
+      padding:.35rem .55rem; background:transparent; color:var(--text-main);
+      font-size:.72rem; cursor:pointer;
+    }
+    .user-selector { display:none !important; }
   </style>
 </head>
 <body class="theme-yo" id="app-body">
+
+  <section id="auth-screen" aria-label="Acceso a Familia Puglia Centeno">
+    <div class="auth-card">
+      <div style="font-size:2rem;margin-bottom:.6rem;">🏡</div>
+      <h2>Familia Puglia Centeno</h2>
+      <p>Inicia sesión con tu cuenta personal para acceder al espacio compartido de casa.</p>
+      <form id="auth-form" onsubmit="handleAppLogin(event)">
+        <label for="auth-email">Correo electrónico</label>
+        <input id="auth-email" type="email" autocomplete="username" required placeholder="tu correo">
+        <label for="auth-password">Contraseña</label>
+        <input id="auth-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+        <button id="auth-submit" type="submit">Entrar</button>
+        <div id="auth-status" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+  </section>
+
 
   <div class="sidebar-overlay" id="overlay" onclick="toggleMenu()"></div>
 
@@ -259,6 +309,7 @@
       <div class="avatar-mini" id="badge-avatar">Y</div>
       <span id="badge-name">Yo</span>
     </div>
+    <button type="button" class="auth-logout-btn" id="auth-logout" onclick="handleAppLogout()" style="display:none;">Salir</button>
   </header>
 
   <main>
@@ -371,6 +422,8 @@
     var supabaseClient = (window.supabase && window.supabase.createClient)
       ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
       : null;
+    var currentAuthUser = null;
+    var authenticatedAppUserId = null;
 
     function escapeAttr(str) {
       if (str === null || str === undefined) return "";
@@ -383,7 +436,7 @@
     }
 
     function getUserDisplayName(userKey) {
-      return userKey === 'clara' ? 'Clara' : 'Alejandra';
+      return userKey === 'clara' ? 'Clara' : 'Genesys';
     }
 
     var HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
@@ -1149,6 +1202,8 @@
     }
 
     function setUser(user) {
+      // La identidad ya no se elige desde el menú: procede de la sesión autenticada.
+      if (currentAuthUser && user !== currentUser) return;
       currentUser = user;
       saveCurrentUser(currentUser);
       applyUserLabels();
@@ -1988,6 +2043,138 @@
       document.getElementById('file-input').value = '';
     }
 
+
+    // ==========================================
+    // AUTENTICACIÓN REAL: GENESYS Y CLARA
+    // ==========================================
+    function setAuthStatus(message, isError) {
+      var el = document.getElementById('auth-status');
+      if (!el) return;
+      el.textContent = message || '';
+      el.style.color = isError ? '#fca5a5' : '#86efac';
+    }
+
+    function getProfileKeyFromEmail(email) {
+      var normalized = String(email || '').trim().toLowerCase();
+      if (normalized === 'genesys499@gmail.com') return 'yo';
+      if (normalized === 'rubiclara@hotmail.es') return 'clara';
+      return null;
+    }
+
+    function showAuthGate(message, isError) {
+      var gate = document.getElementById('auth-screen');
+      var logout = document.getElementById('auth-logout');
+      if (gate) gate.style.display = 'flex';
+      if (logout) logout.style.display = 'none';
+      document.body.classList.remove('authenticated');
+      if (message) setAuthStatus(message, !!isError);
+    }
+
+    function initializeAuthenticatedApp(user) {
+      if (!user || !user.id) return;
+      var profileKey = getProfileKeyFromEmail(user.email);
+      if (!profileKey) {
+        if (supabaseClient) supabaseClient.auth.signOut();
+        showAuthGate('Esta cuenta no está autorizada para este hogar.', true);
+        return;
+      }
+      if (authenticatedAppUserId === user.id) return;
+
+      currentAuthUser = user;
+      authenticatedAppUserId = user.id;
+      currentUser = profileKey;
+      saveCurrentUser(currentUser);
+
+      var gate = document.getElementById('auth-screen');
+      var logout = document.getElementById('auth-logout');
+      if (gate) gate.style.display = 'none';
+      if (logout) logout.style.display = 'inline-block';
+      document.body.classList.add('authenticated');
+
+      // El chat usa las mismas identidades autenticadas que el resto de la app.
+      if (typeof chatViewState !== 'undefined') {
+        chatViewState.user = currentUser === 'clara' ? 'clara' : 'alejandra';
+      }
+
+      applyUserLabels();
+      renderMenu();
+
+      // Recupera turnos después de autenticar, nunca antes.
+      shiftsByYear = loadAnnualShifts();
+      refreshUserSummaryCards();
+      loadMuroPostsFromCloud();
+      restoreSavedView();
+    }
+
+    async function handleAppLogin(event) {
+      if (event) event.preventDefault();
+      if (!supabaseClient || !supabaseClient.auth) {
+        setAuthStatus('No se pudo iniciar la conexión con Supabase. Comprueba la conexión a internet.', true);
+        return;
+      }
+      var email = document.getElementById('auth-email').value.trim().toLowerCase();
+      var password = document.getElementById('auth-password').value;
+      var button = document.getElementById('auth-submit');
+      if (button) { button.disabled = true; button.textContent = 'Comprobando…'; }
+      setAuthStatus('Iniciando sesión…', false);
+
+      var result = await supabaseClient.auth.signInWithPassword({ email: email, password: password });
+      if (button) { button.disabled = false; button.textContent = 'Entrar'; }
+
+      if (result.error) {
+        setAuthStatus('No se pudo iniciar sesión. Revisa el correo y la contraseña.', true);
+        return;
+      }
+      if (result.data && result.data.user) {
+        initializeAuthenticatedApp(result.data.user);
+      }
+    }
+
+    async function handleAppLogout() {
+      if (!supabaseClient || !supabaseClient.auth) return;
+      var result = await supabaseClient.auth.signOut();
+      if (result.error) {
+        alert('No se pudo cerrar la sesión. Inténtalo de nuevo.');
+        return;
+      }
+      currentAuthUser = null;
+      authenticatedAppUserId = null;
+      showAuthGate('Has cerrado sesión correctamente.', false);
+      var password = document.getElementById('auth-password');
+      if (password) password.value = '';
+    }
+
+    function startAuthGate() {
+      if (!supabaseClient || !supabaseClient.auth) {
+        showAuthGate('No se ha podido cargar el servicio de acceso. Comprueba tu conexión.', true);
+        return;
+      }
+
+      supabaseClient.auth.onAuthStateChange(function(event, session) {
+        if (session && session.user) {
+          initializeAuthenticatedApp(session.user);
+        } else if (event === 'SIGNED_OUT') {
+          currentAuthUser = null;
+          authenticatedAppUserId = null;
+          showAuthGate('', false);
+        }
+      });
+
+      supabaseClient.auth.getSession().then(function(result) {
+        if (result.error) {
+          showAuthGate('No se pudo comprobar la sesión. Inicia sesión de nuevo.', true);
+          return;
+        }
+        if (result.data && result.data.session && result.data.session.user) {
+          initializeAuthenticatedApp(result.data.session.user);
+        } else {
+          showAuthGate('', false);
+        }
+      }).catch(function() {
+        showAuthGate('No se pudo comprobar la sesión. Inicia sesión de nuevo.', true);
+      });
+    }
+
     function restoreSavedView() {
       var saved = loadActiveView();
       if (saved && saved.mode === 'section' && saved.sectionName) {
@@ -2010,11 +2197,8 @@
       }
     }
 
-    applyUserLabels();
-    renderMenu();
-    refreshUserSummaryCards();
-    loadMuroPostsFromCloud();
-    restoreSavedView();
+    // La aplicación solo se muestra después de validar la sesión de Supabase.
+    startAuthGate();
   </script>
 </body>
 </html>

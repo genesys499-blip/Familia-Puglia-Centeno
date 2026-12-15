@@ -1,5 +1,5 @@
 /* =========================================================
-   CHAT INTERNO Y EMERGENCIAS (ALEJANDRA Y CLARA)
+   CHAT INTERNO Y EMERGENCIAS (GENESYS Y CLARA)
    - Chat interno con envio y lectura en tiempo real en Supabase
    - Modo Emergencia con avisos rapidos de 1 toque
    - Respaldo local en el dispositivo
@@ -162,7 +162,7 @@ function ensureChatStyles() {
     ".ch-dot { width: 9px; height: 9px; border-radius: 50%; background: #22c55e; display: inline-block; }",
     ".ch-dot.off { background: #ef4444; }",
     ".ch-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }",
-    ".ch-user-btn { font-size: 0.76rem; color: var(--text-main, #f8fafc); background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border, rgba(148, 163, 184, 0.25)); border-radius: 8px; padding: 0.35rem 0.65rem; cursor: pointer; }",
+    ".ch-user-btn { font-size: 0.76rem; color: var(--text-main, #f8fafc); background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border, rgba(148, 163, 184, 0.25)); border-radius: 8px; padding: 0.35rem 0.65rem; cursor: default; }",
     ".ch-em-toggle { font-size: 0.76rem; font-weight: 700; padding: 0.38rem 0.75rem; border-radius: 999px; border: 1px solid rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.16); color: #fecaca; cursor: pointer; }",
     ".ch-em-toggle.on { background: #ef4444; color: #ffffff; border-color: #ef4444; }",
     ".ch-em-bar { background: linear-gradient(135deg, rgba(239, 68, 68, 0.22) 0%, rgba(15, 23, 42, 0.92) 100%); border-bottom: 1px solid rgba(239, 68, 68, 0.4); padding: 0.75rem 1rem; }",
@@ -196,11 +196,10 @@ function ensureChatStyles() {
 }
 
 function switchChatProfile() {
-  chatViewState.user = chatViewState.user === "clara" ? "alejandra" : "clara";
-  try {
-    localStorage.setItem(CHAT_STORAGE_USER, chatViewState.user);
-  } catch (e) {}
-  chatViewState.status = "Perfil activo: " + (chatViewState.user === "clara" ? "Clara" : "Alejandra") + ".";
+  // La identidad del chat procede de la sesión de Supabase, no de un selector manual.
+  if (typeof currentUser !== "undefined") {
+    chatViewState.user = currentUser === "clara" ? "clara" : "alejandra";
+  }
   paintChatScreen();
 }
 
@@ -271,13 +270,13 @@ function paintChatScreen(container) {
   var secTitle = document.getElementById("seccion-titulo");
   if (secTitle) secTitle.textContent = "Chat Interno";
 
-  var whoName = chatViewState.user === "clara" ? "Clara" : "Alejandra";
+  var whoName = chatViewState.user === "clara" ? "Clara" : "Genesys";
   var bubbles = "";
 
   for (var i = 0; i < chatViewState.messages.length; i++) {
     var m = chatViewState.messages[i];
     var mine = m.sender === chatViewState.user;
-    var label = m.sender === "clara" ? "Clara" : "Alejandra";
+    var label = m.sender === "clara" ? "Clara" : "Genesys";
     bubbles += '' +
       '<div class="ch-row ' + (mine ? "mine" : "other") + '">' +
         '<span class="ch-who">' + escChatText(label) + "</span>" +
@@ -321,7 +320,7 @@ function paintChatScreen(container) {
           "</div>" +
         "</div>" +
         '<div class="ch-actions">' +
-          '<button type="button" class="ch-user-btn" onclick="switchChatProfile()">Perfil: <strong>' + escChatText(whoName) + "</strong></button>" +
+          '<span class="ch-user-btn">Conectada: <strong>' + escChatText(whoName) + "</strong></span>" +
           '<button type="button" class="ch-em-toggle ' + (chatViewState.emergency ? "on" : "") + '" onclick="toggleChatEmergency()">' +
             (chatViewState.emergency ? "Emergencia activa" : "Modo emergencia") +
           "</button>" +
@@ -339,6 +338,9 @@ function paintChatScreen(container) {
 }
 
 function renderChatModule(container) {
+  if (typeof currentUser !== "undefined") {
+    chatViewState.user = currentUser === "clara" ? "clara" : "alejandra";
+  }
   chatViewState.messages = loadLocalChatMsgs();
   chatViewState.online = typeof navigator !== "undefined" ? navigator.onLine : true;
   paintChatScreen(container);
