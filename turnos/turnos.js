@@ -84,12 +84,14 @@ function saveShiftsState() {
 function extractCourseHoursFromEntry(entry) {
   if (!entry) return 0;
   var candidates = [entry.courseHours, entry.course_hours, entry.hours];
+
   for (var i = 0; i < candidates.length; i++) {
     if (candidates[i] !== undefined && candidates[i] !== null && candidates[i] !== "") {
       var num = parseFloat(String(candidates[i]).replace(",", "."));
       if (!isNaN(num) && num > 0) return num;
     }
   }
+
   if (entry.label) {
     var m = String(entry.label).match(/(\d+(?:[.,]\d+)?)\s*h/i);
     if (m) {
@@ -97,6 +99,7 @@ function extractCourseHoursFromEntry(entry) {
       if (!isNaN(parsedLabelHrs) && parsedLabelHrs > 0) return parsedLabelHrs;
     }
   }
+
   return 0;
 }
 
@@ -109,6 +112,45 @@ function isCourseEntry(entry) {
   return false;
 }
 
+// Muestra el turno y el curso juntos.
+function getShiftCalendarLabel(entry) {
+  if (!entry) return "LIBRE";
+
+  var baseLabel = entry.label || (entry.type === "free" ? "LIBRE" : "");
+  var courseLabel = "";
+
+  if (entry.courseTitle || entry.courseHours !== undefined || entry.course_hours !== undefined) {
+    var courseHours = extractCourseHoursFromEntry(entry);
+    courseLabel = (courseHours ? courseHours + "h " : "") + "CURSO";
+  } else if (String(entry.type || "").toLowerCase() === "course") {
+    courseLabel = entry.label || "CURSO";
+  }
+
+  if (courseLabel && baseLabel && !/curso/i.test(baseLabel)) {
+    return baseLabel + " · " + courseLabel;
+  }
+
+  return courseLabel || baseLabel || "LIBRE";
+}
+
+// Cambia el turno sin borrar el curso.
+function setShiftKeepingCourse(dayMap, day, newShift) {
+  var previous = dayMap[day] || { type: "free", label: "LIBRE", hours: 0 };
+
+  var updated = {
+    type: newShift.type,
+    label: newShift.label,
+    hours: newShift.hours || 0
+  };
+
+  if (previous.courseTitle || previous.courseHours !== undefined || previous.course_hours !== undefined) {
+    updated.courseTitle = previous.courseTitle || "Curso";
+    updated.courseHours = extractCourseHoursFromEntry(previous);
+  }
+
+  dayMap[day] = updated;
+}
+
 function getCourseSummaryForPeriod(yearStr, monthKey) {
   var monthHours = 0;
   var yearHours = 0;
@@ -118,15 +160,21 @@ function getCourseSummaryForPeriod(yearStr, monthKey) {
   }
 
   var yr = shiftsByYear[yearStr];
+
   for (var mKey in yr) {
     if (!Object.prototype.hasOwnProperty.call(yr, mKey)) continue;
+
     var daysMap = yr[mKey];
+
     for (var dKey in daysMap) {
       if (!Object.prototype.hasOwnProperty.call(daysMap, dKey)) continue;
+
       var entry = daysMap[dKey];
+
       if (isCourseEntry(entry)) {
         var hrs = extractCourseHoursFromEntry(entry);
         yearHours += hrs;
+
         if (monthKey && String(mKey).toLowerCase() === String(monthKey).toLowerCase()) {
           monthHours += hrs;
         }
@@ -141,6 +189,7 @@ function getCourseSummaryForPeriod(yearStr, monthKey) {
 }
 
 /* SHIFTS CALENDAR MODULE */
+
 function selectShiftMonth(monthKey) {
   ACTIVE_MONTH = monthKey;
   var meta = getMonthMeta(monthKey);
@@ -152,6 +201,7 @@ function renderShiftsCalendarModule(container) {
   if (typeof ensureYearMonths === "function" && typeof shiftsByYear !== "undefined") {
     ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
   }
+
   var monthMeta = getMonthMeta(ACTIVE_MONTH);
   var mStats = getMonthStats(ACTIVE_YEAR, ACTIVE_MONTH);
   var aStats = getAnnualStats(ACTIVE_YEAR);
@@ -160,9 +210,13 @@ function renderShiftsCalendarModule(container) {
   var startOffset = getStartOffsetMondayFirst(ACTIVE_YEAR, ACTIVE_MONTH);
 
   var yearOptionsHtml = "";
+
   for (var yIdx = 0; yIdx < SHIFT_YEARS_LIST.length; yIdx++) {
     var yrVal = SHIFT_YEARS_LIST[yIdx];
-    yearOptionsHtml += '<option value="' + yrVal + '"' + (String(ACTIVE_YEAR) === yrVal ? " selected" : "") + '>' + yrVal + '</option>';
+
+    yearOptionsHtml += '<option value="' + yrVal + '"' +
+      (String(ACTIVE_YEAR) === yrVal ? " selected" : "") +
+      '>' + yrVal + '</option>';
   }
 
   var html = '' +
@@ -182,9 +236,12 @@ function renderShiftsCalendarModule(container) {
     var mInfo = MONTHS_INFO[i];
     var st = getMonthStats(ACTIVE_YEAR, mInfo.key);
     var cls = 'month-pill';
+
     if (mInfo.key === ACTIVE_MONTH) cls += ' active';
     if (st.customCount > 0) cls += ' has-data';
-    html += '<button class="' + cls + '" onclick="selectShiftMonth(\'' + mInfo.key + '\')">' + mInfo.short + '</button>';
+
+    html += '<button class="' + cls + '" onclick="selectShiftMonth(\'' + mInfo.key + '\')">' +
+      mInfo.short + '</button>';
   }
 
   html += '</div>' +
@@ -205,53 +262,60 @@ function renderShiftsCalendarModule(container) {
   for (var day = 1; day <= mStats.totalDays; day++) {
     var shift = monthMap[day] || { type: 'free', label: 'LIBRE', hours: 0 };
     var cellClass = 'cal-cell ';
+
     if (shift.type === 'work') cellClass += 'shift-work';
     else if (shift.type === 'free') cellClass += 'shift-free';
     else if (shift.type === 'extra') cellClass += 'shift-extra';
     else if (isCourseEntry(shift)) cellClass += 'shift-course';
 
     var titleAttr = shift.courseTitle
-      ? ' title="' + shift.courseTitle.replace(/"/g, '&quot;') + ' (' + extractCourseHoursFromEntry(shift) + 'h)"'
+      ? ' title="' + shift.courseTitle.replace(/"/g, '&quot;') +
+        ' (' + extractCourseHoursFromEntry(shift) + 'h)"'
       : '';
 
-    html += '<div class="' + cellClass + '"' + titleAttr + ' onclick="editShiftDay(' + day + ')">' +
-              '<div class="cal-day-num">' + day + '</div>' +
-              '<div class="cal-tag ' + shift.type + '">' + shift.label + '</div>' +
-            '</div>';
+    html += '<div class="' + cellClass + '"' + titleAttr +
+      ' onclick="editShiftDay(' + day + ')">' +
+        '<div class="cal-day-num">' + day + '</div>' +
+        '<div class="cal-tag ' + shift.type + '">' +
+          getShiftCalendarLabel(shift) +
+        '</div>' +
+      '</div>';
   }
 
   html += '</div>';
 
   html += '<div class="shift-preview-box">' +
-            '<div style="font-size:0.8rem; font-weight:700;">⚡ Relleno rápido por tramo o lista de días (' + monthMeta.name + ')</div>' +
-            '<div class="shift-status-msg" id="shift-status-msg">' + shiftStatusMessage + '</div>' +
-            '<div class="quick-range-row">' +
-              '<span style="font-size:0.75rem; color:var(--text-muted);">Del</span>' +
-              '<input type="number" min="1" max="' + mStats.totalDays + '" id="range-from" class="mini-num-input" value="1">' +
-              '<span style="font-size:0.75rem; color:var(--text-muted);">al</span>' +
-              '<input type="number" min="1" max="' + mStats.totalDays + '" id="range-to" class="mini-num-input" value="5">' +
-              '<select id="range-shift-type" class="mini-select">' +
-                '<option value="work_noche">NOCHE</option>' +
-                '<option value="work_tarde">TARDE</option>' +
-                '<option value="work_manana">MAÑANA</option>' +
-                '<option value="free">LIBRE</option>' +
-              '</select>' +
-              '<button class="btn-submit" style="font-size:0.72rem; padding:0.35rem 0.65rem;" onclick="applyRangeShift()">Aplicar tramo</button>' +
-            '</div>' +
-            '<textarea id="shift-text-import" class="quick-import-area" rows="2" placeholder="O escribe días: 1 noche, 2 tarde, 3 libre, 4 +2h..."></textarea>' +
-            '<div style="display:flex; gap:0.4rem; margin-top:0.45rem;">' +
-              '<button class="btn-secondary" onclick="applyShiftTextImport()">Aplicar texto a días</button>' +
-            '</div>' +
-          '</div>';
+    '<div style="font-size:0.8rem; font-weight:700;">⚡ Relleno rápido por tramo o lista de días (' + monthMeta.name + ')</div>' +
+    '<div class="shift-status-msg" id="shift-status-msg">' + shiftStatusMessage + '</div>' +
+    '<div class="quick-range-row">' +
+      '<span style="font-size:0.75rem; color:var(--text-muted);">Del</span>' +
+      '<input type="number" min="1" max="' + mStats.totalDays + '" id="range-from" class="mini-num-input" value="1">' +
+      '<span style="font-size:0.75rem; color:var(--text-muted);">al</span>' +
+      '<input type="number" min="1" max="' + mStats.totalDays + '" id="range-to" class="mini-num-input" value="5">' +
+      '<select id="range-shift-type" class="mini-select">' +
+        '<option value="work_noche">NOCHE</option>' +
+        '<option value="work_tarde">TARDE</option>' +
+        '<option value="work_manana">MAÑANA</option>' +
+        '<option value="free">LIBRE</option>' +
+      '</select>' +
+      '<button class="btn-submit" style="font-size:0.72rem; padding:0.35rem 0.65rem;" onclick="applyRangeShift()">Aplicar tramo</button>' +
+    '</div>' +
+    '<textarea id="shift-text-import" class="quick-import-area" rows="2" placeholder="O escribe días: 1 noche, 2 tarde, 3 libre, 4 +2h..."></textarea>' +
+    '<div style="display:flex; gap:0.4rem; margin-top:0.45rem;">' +
+      '<button class="btn-secondary" onclick="applyShiftTextImport()">Aplicar texto a días</button>' +
+    '</div>' +
+  '</div>';
 
   container.innerHTML = html;
 }
 
 function changeShiftYear(newYear) {
   ACTIVE_YEAR = String(newYear);
+
   if (typeof ensureYearMonths === "function" && typeof shiftsByYear !== "undefined") {
     ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
   }
+
   shiftStatusMessage = "Año cambiado a " + ACTIVE_YEAR + ".";
   renderShiftsCalendarModule(document.getElementById('seccion-dinamica'));
 }
@@ -260,22 +324,30 @@ function applyRangeShift() {
   var fromEl = document.getElementById('range-from');
   var toEl = document.getElementById('range-to');
   var typeEl = document.getElementById('range-shift-type');
+
   if (!fromEl || !toEl || !typeEl) return;
 
   var maxDay = getDaysInMonth(ACTIVE_YEAR, ACTIVE_MONTH);
   var startDay = Math.max(1, Math.min(maxDay, parseInt(fromEl.value, 10) || 1));
   var endDay = Math.max(1, Math.min(maxDay, parseInt(toEl.value, 10) || startDay));
-  if (startDay > endDay) { var tmp = startDay; startDay = endDay; endDay = tmp; }
+
+  if (startDay > endDay) {
+    var tmp = startDay;
+    startDay = endDay;
+    endDay = tmp;
+  }
 
   var mode = typeEl.value;
   var newShift = { type: 'free', label: 'LIBRE', hours: 0 };
+
   if (mode === 'work_noche') newShift = { type: 'work', label: 'NOCHE', hours: 0 };
   else if (mode === 'work_tarde') newShift = { type: 'work', label: 'TARDE', hours: 0 };
   else if (mode === 'work_manana') newShift = { type: 'work', label: 'MAÑANA', hours: 0 };
 
   var monthMap = getCurrentMonthMap();
+
   for (var d = startDay; d <= endDay; d++) {
-    monthMap[d] = { type: newShift.type, label: newShift.label, hours: newShift.hours };
+    setShiftKeepingCourse(monthMap, d, newShift);
   }
 
   saveShiftsState();
@@ -292,46 +364,96 @@ function editShiftDay(day) {
   var monthMap = getCurrentMonthMap();
   var meta = getMonthMeta(ACTIVE_MONTH);
   var currentObj = monthMap[day] || { type: 'free', label: 'LIBRE', hours: 0 };
-  var current = currentObj.label;
+  var current = getShiftCalendarLabel(currentObj);
+
   var extraInfo = isCourseEntry(currentObj)
-    ? "\nCurso actual: " + (currentObj.courseTitle || "Curso") + " (" + extractCourseHoursFromEntry(currentObj) + "h)"
+    ? "\nCurso actual: " + (currentObj.courseTitle || "Curso") +
+      " (" + extractCourseHoursFromEntry(currentObj) + "h)"
     : "";
 
   var choice = prompt(
-    "Día " + day + " de " + meta.name + " " + ACTIVE_YEAR + " (Actual: " + current + ")" + extraInfo + "\n\n" +
-    "1. Marcar como LIBRE / Día Pedido\n" +
-    "2. Marcar como Turno NOCHE\n" +
-    "3. Marcar como Turno TARDE\n" +
-    "4. Registrar HORAS EXTRA\n" +
-    "5. Limpiar día\n" +
-    "6. Registrar CURSO (horas)", "2"
+    "Día " + day + " de " + meta.name + " " + ACTIVE_YEAR +
+    " (Actual: " + current + ")" + extraInfo + "\n\n" +
+    "1. Marcar como LIBRE / Día Pedido (conservar curso)\n" +
+    "2. Marcar como Turno NOCHE (conservar curso)\n" +
+    "3. Marcar como Turno TARDE (conservar curso)\n" +
+    "4. Registrar HORAS EXTRA (conservar curso)\n" +
+    "5. Limpiar TODO el día\n" +
+    "6. Añadir o modificar CURSO (sin borrar el turno)\n" +
+    "7. Quitar solo el CURSO (conservar el turno)", "2"
   );
 
-  if (choice === "1") monthMap[day] = { type: 'free', label: 'LIBRE', hours: 0 };
-  else if (choice === "2") monthMap[day] = { type: 'work', label: 'NOCHE', hours: 0 };
-  else if (choice === "3") monthMap[day] = { type: 'work', label: 'TARDE', hours: 0 };
-  else if (choice === "4") {
+  if (choice === "1") {
+    setShiftKeepingCourse(monthMap, day, { type: 'free', label: 'LIBRE', hours: 0 });
+
+  } else if (choice === "2") {
+    setShiftKeepingCourse(monthMap, day, { type: 'work', label: 'NOCHE', hours: 0 });
+
+  } else if (choice === "3") {
+    setShiftKeepingCourse(monthMap, day, { type: 'work', label: 'TARDE', hours: 0 });
+
+  } else if (choice === "4") {
     var hrs = prompt("¿Cuántas horas extras ha realizado Clara el día " + day + "?", "2");
-    if (hrs && !isNaN(hrs)) monthMap[day] = { type: 'extra', label: '+' + hrs + 'h EXTRA', hours: parseFloat(hrs) };
-  } else if (choice === "5") monthMap[day] = { type: 'free', label: 'LIBRE', hours: 0 };
-  else if (choice === "6") {
+
+    if (hrs !== null && hrs.trim() !== "" && !isNaN(hrs)) {
+      setShiftKeepingCourse(monthMap, day, {
+        type: 'extra',
+        label: '+' + hrs + 'h EXTRA',
+        hours: parseFloat(hrs)
+      });
+    }
+
+  } else if (choice === "5") {
+    monthMap[day] = { type: 'free', label: 'LIBRE', hours: 0 };
+
+  } else if (choice === "6") {
     var cName = prompt("Nombre o tema del curso (opcional):", currentObj.courseTitle || "Curso");
     if (cName === null) return;
+
     var existingHrs = extractCourseHoursFromEntry(currentObj);
-    var cHrsRaw = prompt("¿Cuántas horas de curso ha realizado Clara el día " + day + "?", existingHrs ? String(existingHrs) : "4");
+    var cHrsRaw = prompt(
+      "¿Cuántas horas de curso ha realizado Clara el día " + day + "?",
+      existingHrs ? String(existingHrs) : "4"
+    );
+
     if (cHrsRaw === null) return;
+
     var cHrs = parseFloat(String(cHrsRaw).replace(",", "."));
+
     if (!isNaN(cHrs) && cHrs >= 0) {
-      var cleanTitle = cName.trim() || "Curso";
+      var baseShift = currentObj;
+
+      if (String(baseShift.type || "").toLowerCase() === "course") {
+        baseShift = { type: "free", label: "LIBRE", hours: 0 };
+      }
+
       monthMap[day] = {
-        type: 'course',
-        label: cHrs + 'h CURSO',
-        hours: 0,
+        type: baseShift.type || "free",
+        label: baseShift.label || "LIBRE",
+        hours: baseShift.hours || 0,
         courseHours: cHrs,
-        courseTitle: cleanTitle
+        courseTitle: cName.trim() || "Curso"
       };
-      shiftStatusMessage = "Curso '" + cleanTitle + "' (" + cHrs + "h) guardado el día " + day + ".";
+
+      shiftStatusMessage = "Curso '" + (cName.trim() || "Curso") +
+        "' (" + cHrs + "h) añadido al día " + day +
+        ", conservando el turno.";
     }
+
+  } else if (choice === "7") {
+    var existingShift = currentObj;
+
+    if (String(existingShift.type || "").toLowerCase() === "course") {
+      monthMap[day] = { type: "free", label: "LIBRE", hours: 0 };
+    } else {
+      monthMap[day] = {
+        type: existingShift.type || "free",
+        label: existingShift.label || "LIBRE",
+        hours: existingShift.hours || 0
+      };
+    }
+
+    shiftStatusMessage = "Curso eliminado. El turno del día se ha conservado.";
   }
 
   saveShiftsState();
@@ -340,6 +462,7 @@ function editShiftDay(day) {
 
 function parseAndApplyShiftText(rawText) {
   if (!rawText || !rawText.trim()) return 0;
+
   var maxDay = getDaysInMonth(ACTIVE_YEAR, ACTIVE_MONTH);
   var monthMap = getCurrentMonthMap();
   var applied = 0;
@@ -348,40 +471,56 @@ function parseAndApplyShiftText(rawText) {
   for (var i = 0; i < parts.length; i++) {
     var chunk = parts[i].trim().toLowerCase();
     if (!chunk) continue;
+
     var dayMatch = chunk.match(/\b([1-9]|[12][0-9]|3[01])\b/);
     if (!dayMatch) continue;
+
     var dayNum = parseInt(dayMatch[1], 10);
     if (dayNum < 1 || dayNum > maxDay) continue;
 
-    var extraMatch = chunk.match(/\+\s*(\d+(?:[.,]\d+)?)\s*h?/i) || chunk.match(/(\d+(?:[.,]\d+)?)\s*h\s*extra/i);
+    var extraMatch = chunk.match(/\+\s*(\d+(?:[.,]\d+)?)\s*h?/i) ||
+      chunk.match(/(\d+(?:[.,]\d+)?)\s*h\s*extra/i);
+
     if (extraMatch) {
       var hrs = parseFloat(extraMatch[1].replace(',', '.'));
-      monthMap[dayNum] = { type: 'extra', label: '+' + hrs + 'h EXTRA', hours: hrs };
+
+      setShiftKeepingCourse(monthMap, dayNum, {
+        type: 'extra',
+        label: '+' + hrs + 'h EXTRA',
+        hours: hrs
+      });
+
       applied++;
       continue;
     }
 
     if (/\bn\b|\bnoche\b/.test(chunk)) {
-      monthMap[dayNum] = { type: 'work', label: 'NOCHE', hours: 0 };
+      setShiftKeepingCourse(monthMap, dayNum, { type: 'work', label: 'NOCHE', hours: 0 });
       applied++;
+
     } else if (/\bt\b|\btarde\b/.test(chunk)) {
-      monthMap[dayNum] = { type: 'work', label: 'TARDE', hours: 0 };
+      setShiftKeepingCourse(monthMap, dayNum, { type: 'work', label: 'TARDE', hours: 0 });
       applied++;
+
     } else if (/\bm\b|\bmañana\b|\bmanana\b/.test(chunk)) {
-      monthMap[dayNum] = { type: 'work', label: 'MAÑANA', hours: 0 };
+      setShiftKeepingCourse(monthMap, dayNum, { type: 'work', label: 'MAÑANA', hours: 0 });
       applied++;
+
     } else if (/\bl\b|\blib\b|\b libre\b|\bpedido\b|\bdescanso\b/.test(chunk)) {
-      monthMap[dayNum] = { type: 'free', label: 'LIBRE', hours: 0 };
+      setShiftKeepingCourse(monthMap, dayNum, { type: 'free', label: 'LIBRE', hours: 0 });
       applied++;
     }
   }
+
   return applied;
 }
 
 function applyShiftTextImport() {
   var box = document.getElementById('shift-text-import');
   if (!box) return;
+
   var count = parseAndApplyShiftText(box.value);
+
   if (count > 0) {
     saveShiftsState();
     renderShiftsCalendarModule(document.getElementById('seccion-dinamica'));
