@@ -1,7 +1,7 @@
 /* =========================================================
-   MÓDULO ENTRENAMIENTO COMPLETO (ALEJANDRA & CLARA)
-   - Catálogo unificado de 6 grupos x 30 ejercicios con enfoque operativo,
-     control postural y protección lumbar / zona operada.
+   MÓDULO ENTRENAMIENTO (GENESYS & CLARA)
+   - Catálogo unificado de 6 grupos x 30 ejercicios con indicaciones generales
+     de técnica. No sustituye una valoración médica o fisioterapéutica.
    - Adaptación automática a tu material en casa (mancuernas, barra, straps,
      discos y gomas; sin rodillo) cuando entrenas tú.
    - Botón de variación sin engaños y muñecos anatómicos animados.
@@ -982,11 +982,13 @@ var FOOD_REFERENCE_PER_100G = [
   { keywords: ["huevo", "huevos", "clara", "claras"], label: "Huevo", kcal: 143, protein: 12.5, carbs: 0.7, fat: 9.5 },
   { keywords: ["yogur", "yogurt", "yogur griego"], label: "Yogur natural", kcal: 62, protein: 4.3, carbs: 5.5, fat: 2.4 },
   { keywords: ["queso fresco batido", "queso batido", "quark"], label: "Queso fresco batido 0%", kcal: 48, protein: 8.5, carbs: 3.8, fat: 0.2 },
-  { keywords: ["queso", "queso fresco", "burgos"], label: "Queso fresco", kcal: 98, protein: 11.5, carbs: 3.4, fat: 4.3 },
+  { keywords: ["queso fresco", "queso de burgos", "burgos"], label: "Queso fresco", kcal: 98, protein: 11.5, carbs: 3.4, fat: 4.3 },
+  { keywords: ["queso crema", "cream cheese", "untar"], label: "Queso crema (referencia genérica)", kcal: 342, protein: 5.9, carbs: 4.1, fat: 34.2 },
   { keywords: ["leche", "leche semidesnatada", "leche desnatada"], label: "Leche", kcal: 46, protein: 3.3, carbs: 4.8, fat: 1.5 },
   { keywords: ["proteina", "proteína", "whey"], label: "Proteína en polvo", kcal: 380, protein: 78.0, carbs: 7.0, fat: 4.5 },
   { keywords: ["aceite", "aove", "aceite de oliva"], label: "Aceite de oliva virgen extra", kcal: 884, protein: 0.0, carbs: 0.0, fat: 100.0 },
   { keywords: ["aguacate"], label: "Aguacate", kcal: 160, protein: 2.0, carbs: 8.5, fat: 14.7 },
+  { keywords: ["acai", "pulpa de acai", "acaí"], label: "Pulpa de açaí sin azúcar (referencia genérica)", kcal: 70, protein: 1.0, carbs: 4.0, fat: 5.0 },
   { keywords: ["almendra", "almendras", "nueces", "frutos secos"], label: "Frutos secos", kcal: 580, protein: 20.0, carbs: 8.0, fat: 50.0 },
   { keywords: ["brocoli", "brócoli", "verdura", "verduras", "ensalada", "calabacin", "calabacín"], label: "Verduras / Hortalizas", kcal: 32, protein: 2.2, carbs: 4.5, fat: 0.4 },
   { keywords: ["lentejas", "garbanzos", "alubias", "legumbres"], label: "Legumbre cocida", kcal: 116, protein: 7.8, carbs: 19.5, fat: 0.6 }
@@ -1019,7 +1021,10 @@ function findFoodReferenceMatch(foodNameText) {
     var entry = FOOD_REFERENCE_PER_100G[i];
     for (var k = 0; k < entry.keywords.length; k++) {
       var kw = normalizeSpanishText(entry.keywords[k]);
-      if (norm.indexOf(kw) !== -1) return entry;
+      // Coincidencia por frase completa, no por fragmentos dentro de otra palabra.
+      var escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      var boundary = new RegExp("(^|[^a-z0-9])" + escaped + "([^a-z0-9]|$)", "i");
+      if (boundary.test(norm)) return entry;
     }
   }
   return null;
@@ -1053,8 +1058,8 @@ function loadBodyProfileLog() {
 
 function defaultBodyProfile(userKey) {
   var isClara = (userKey === "clara");
-  var weight = isClara ? 68 : 75;
-  var height = isClara ? 170 : 164;
+  var weight = isClara ? 63 : 96;
+  var height = isClara ? 170 : 165;
   var age = isClara ? 29 : 30;
   var activity = "moderado";
   return {
@@ -1069,6 +1074,23 @@ function defaultBodyProfile(userKey) {
 }
 
 var bodyProfileLog = loadBodyProfileLog();
+// Migración prudente: sustituye únicamente los antiguos valores de ejemplo,
+// nunca un peso que la persona haya introducido manualmente.
+(function migrateKnownPlaceholderProfiles() {
+  var yo = bodyProfileLog.yo;
+  var clara = bodyProfileLog.clara;
+  if (yo && Number(yo.weightKg) === 75 && Number(yo.heightCm) === 164) {
+    yo.weightKg = 96; yo.heightCm = 165; yo.age = 30;
+    yo.autoCalcMaintenance = true;
+    yo.customMaintenance = calculateMifflinMaintenance(96, 165, 30, yo.activity || "ligero");
+  }
+  if (clara && Number(clara.weightKg) === 68 && Number(clara.heightCm) === 170) {
+    clara.weightKg = 63; clara.heightCm = 170; clara.age = 29;
+    clara.autoCalcMaintenance = true;
+    clara.customMaintenance = calculateMifflinMaintenance(63, 170, 29, clara.activity || "moderado");
+  }
+  saveBodyProfileLog();
+})();
 
 function saveBodyProfileLog() {
   try { localStorage.setItem(STORAGE_KEY_BODY_PROFILE_LOG, JSON.stringify(bodyProfileLog)); } catch (e) {}
@@ -1230,7 +1252,10 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
       prof.autoCalcMaintenance = false;
       prof.customMaintenance = mManual;
     }
-  } else if (prof.autoCalcMaintenance) {
+  } else {
+    // Cada cambio de peso, altura, edad o actividad reactiva el cálculo automático.
+    // El mantenimiento manual solo se conserva si se edita expresamente ese campo.
+    prof.autoCalcMaintenance = true;
     prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
   }
 
@@ -1291,6 +1316,83 @@ function autoFillFoodMacrosFromInput() {
 
   if (hintEl) {
     hintEl.innerHTML = "Autocompletado según <b>" + escapeAttr(match.label) + "</b> (" + grams + " g): " + estKcal + " kcal · P " + estProt + "g · HC " + estCarbs + "g · G " + estFat + "g (editable).";
+  }
+}
+
+
+var openFoodFactsResults = [];
+
+function selectOpenFoodFactsProduct(index) {
+  var product = openFoodFactsResults[index];
+  if (!product) return;
+  var n = product.nutriments || {};
+  var kcal100 = Number(n["energy-kcal_100g"]);
+  if (!isFinite(kcal100) && isFinite(Number(n.energy_100g))) kcal100 = Number(n.energy_100g) / 4.184;
+  var p100 = Number(n.proteins_100g), c100 = Number(n.carbohydrates_100g), f100 = Number(n.fat_100g);
+  if (![kcal100, p100, c100, f100].every(function(v) { return isFinite(v) && v >= 0; })) {
+    var hint = document.getElementById("nut-autofill-hint");
+    if (hint) hint.textContent = "Este producto no tiene todos los valores nutricionales necesarios. Introduce los datos de su etiqueta.";
+    return;
+  }
+  var gramsEl = document.getElementById("nut-food-grams");
+  var grams = extractGramsValue(gramsEl ? gramsEl.value : "", "");
+  var factor = grams / 100;
+  var set = function(id, value, digits) {
+    var el = document.getElementById(id);
+    if (el) el.value = String(Math.round(value * factor * Math.pow(10, digits)) / Math.pow(10, digits));
+  };
+  set("nut-food-kcal", kcal100, 0);
+  set("nut-food-prot", p100, 1);
+  set("nut-food-carbs", c100, 1);
+  set("nut-food-fat", f100, 1);
+  var nameEl = document.getElementById("nut-food-name");
+  var label = [product.product_name, product.brands].filter(Boolean).join(" · ");
+  if (nameEl && product.product_name) nameEl.value = product.product_name;
+  var hint = document.getElementById("nut-autofill-hint");
+  if (hint) hint.textContent = "Open Food Facts · " + label + " · valores por 100 g ajustados a " + grams + " g. Datos colaborativos: comprueba la etiqueta del envase.";
+  var results = document.getElementById("nut-food-search-results");
+  if (results) results.innerHTML = "";
+}
+
+async function searchFoodDatabase() {
+  var nameEl = document.getElementById("nut-food-name");
+  var hint = document.getElementById("nut-autofill-hint");
+  var resultsEl = document.getElementById("nut-food-search-results");
+  var query = nameEl ? nameEl.value.trim() : "";
+  if (!query) {
+    if (hint) hint.textContent = "Escribe el nombre de un alimento o producto para buscarlo.";
+    return;
+  }
+  if (hint) hint.textContent = "Buscando en Open Food Facts…";
+  if (resultsEl) resultsEl.innerHTML = "";
+  try {
+    var url = "https://world.openfoodfacts.org/cgi/search.pl?search_terms=" +
+      encodeURIComponent(query) + "&search_simple=1&action=process&json=1&page_size=8&fields=product_name,brands,nutriments,quantity,code";
+    var response = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    var data = await response.json();
+    openFoodFactsResults = (data.products || []).filter(function(p) {
+      var n = p.nutriments || {};
+      var kcal = Number(n["energy-kcal_100g"]);
+      if (!isFinite(kcal) && isFinite(Number(n.energy_100g))) kcal = Number(n.energy_100g) / 4.184;
+      return p.product_name && isFinite(kcal) && isFinite(Number(n.proteins_100g)) &&
+        isFinite(Number(n.carbohydrates_100g)) && isFinite(Number(n.fat_100g));
+    }).slice(0, 8);
+    if (!openFoodFactsResults.length) {
+      if (hint) hint.textContent = "No he encontrado productos con información nutricional completa. No voy a inventar valores: introduce los de la etiqueta.";
+      return;
+    }
+    if (hint) hint.textContent = "Selecciona el producto exacto. Comprueba siempre los datos del envase.";
+    if (resultsEl) {
+      resultsEl.innerHTML = openFoodFactsResults.map(function(p, i) {
+        var title = [p.product_name, p.brands].filter(Boolean).join(" · ");
+        return '<button type="button" class="inv-btn-mini" style="display:block;width:100%;text-align:left;margin:0.25rem 0;padding:0.5rem;" onclick="selectOpenFoodFactsProduct(' + i + ')">' +
+          escapeAttr(title) + ' · ' + escapeAttr(p.quantity || "Cantidad no indicada") + '</button>';
+      }).join("");
+    }
+  } catch (err) {
+    if (hint) hint.textContent = "No se pudo consultar Open Food Facts ahora. Comprueba la conexión o introduce los datos de la etiqueta.";
+    console.warn("Error consultando Open Food Facts:", err);
   }
 }
 
@@ -1436,7 +1538,7 @@ function renderNutritionAndMealsSection() {
   var prof = getUserBodyProfile(currentUser);
   var dayRec = getUserTodayNutrition(currentUser);
   var tot = computeNutritionTotals(dayRec);
-  var profileLabel = (currentUser === "clara") ? "Clara" : "Alejandra";
+  var profileLabel = (currentUser === "clara") ? "Clara" : "Genesys";
 
   var targetStatusHtml = "";
   if (tot.diffVsTarget > 0) {
@@ -1625,6 +1727,8 @@ function renderNutritionAndMealsSection() {
 
       "<div style=\"display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:0.45rem; margin-bottom:0.45rem;\">" +
         "<input type=\"text\" id=\"nut-food-name\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Alimento o plato (ej. manzana, pavo, avena...)\" oninput=\"autoFillFoodMacrosFromInput()\" onchange=\"autoFillFoodMacrosFromInput()\">" +
+      "<button type=\"button\" class=\"inv-btn-mini\" style=\"width:100%;margin:0.2rem 0 0.55rem;padding:0.55rem;\" onclick=\"searchFoodDatabase()\">🔎 Buscar producto en Open Food Facts</button>" +
+      "<div id=\"nut-food-search-results\" style=\"margin-bottom:0.55rem;\"></div>" +
         "<input type=\"number\" id=\"nut-food-kcal\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Kcal\" min=\"0\" step=\"1\">" +
       "</div>" +
 
@@ -2026,7 +2130,13 @@ function getGeneratedExercisesForSelectedGroups() {
   return combined;
 }
 
+function resetCurrentRoutineChecks() {
+  checkedExercises = {};
+  saveCheckedExercises();
+}
+
 function generateNewDynamicRoutine() {
+  resetCurrentRoutineChecks();
   currentRoutineVariant = (currentRoutineVariant % ROUTINES_PER_GROUP_COUNT) + 1;
   saveRoutineVariant();
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
@@ -2050,6 +2160,7 @@ function getClaraGeneratedExercisesForSelectedGroups() {
 }
 
 function generateClaraDynamicRoutine() {
+  resetCurrentRoutineChecks();
   claraRoutineVariant = (claraRoutineVariant % ROUTINES_PER_GROUP_COUNT) + 1;
   saveClaraRoutineVariant();
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
@@ -2062,16 +2173,17 @@ function toggleClaraGroupSelection(groupKey) {
   } else {
     claraSelectedGroups.push(groupKey);
   }
+  resetCurrentRoutineChecks();
   saveClaraSelectedGroups();
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
 }
 
 /* =========================================================
-   COMPETICIÓN / DUELO SEMANAL Y MENSUAL (ALEJANDRA VS CLARA)
+   COMPETICIÓN / DUELO SEMANAL Y MENSUAL (GENESYS VS CLARA)
    ========================================================= */
 
 function computeWeekWinnerLabel(yoPts, claraPts) {
-  if (yoPts > claraPts) return "Ganó Alejandra";
+  if (yoPts > claraPts) return "Ganó Genesys";
   if (claraPts > yoPts) return "Ganó Clara";
   return "Empate";
 }
@@ -2117,7 +2229,7 @@ function buildMonthlySummaryFromWeeks() {
     var m = monthsMap[mKey];
     m.weeksCount += 1;
     var winner = computeWeekWinnerLabel(w.yoPts, w.claraPts);
-    if (winner === "Ganó Alejandra") m.aleWins += 1;
+    if (winner === "Ganó Genesys") m.aleWins += 1;
     else if (winner === "Ganó Clara") m.claraWins += 1;
     else m.ties += 1;
   }
@@ -2125,7 +2237,7 @@ function buildMonthlySummaryFromWeeks() {
   return Object.keys(monthsMap).sort().reverse().map(function(k) {
     var m = monthsMap[k];
     var verdict = "Empate mensual 🤝";
-    if (m.aleWins > m.claraWins) verdict = "Gana el mes Alejandra 🔥";
+    if (m.aleWins > m.claraWins) verdict = "Gana el mes Genesys 🔥";
     else if (m.claraWins > m.aleWins) verdict = "Gana el mes Clara 💪";
     return {
       monthLabel: m.monthLabel,
@@ -2164,7 +2276,7 @@ function renderWorkoutDuelSection() {
   var totalStreakCombined = aleStreak.currentStreak + claraStreak.currentStreak;
 
   var leaderText = "Empate reñido 🤝";
-  if (d.yoPts > d.claraPts) leaderText = "Alejandra por delante 🔥 (+" + (d.yoPts - d.claraPts) + " pts)";
+  if (d.yoPts > d.claraPts) leaderText = "Genesys por delante 🔥 (+" + (d.yoPts - d.claraPts) + " pts)";
   else if (d.claraPts > d.yoPts) leaderText = "Clara por delante 💪 (+" + (d.claraPts - d.yoPts) + " pts)";
 
   var weekKeys = Object.keys(d.weeks || {}).sort().reverse();
@@ -2210,13 +2322,13 @@ function renderWorkoutDuelSection() {
   return "" +
     "<div class=\"card\" style=\"margin-bottom:0.85rem; border-color:#a855f7;\">" +
       "<div style=\"display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;\">" +
-        "<h3 style=\"font-size:1rem; color:var(--accent);\">⚔️ Reto de Entrenamiento · Alejandra vs Clara</h3>" +
+        "<h3 style=\"font-size:1rem; color:var(--accent);\">⚔️ Reto de Entrenamiento · Genesys vs Clara</h3>" +
         "<span style=\"font-size:0.76rem; font-weight:700; color:#fbbf24;\">" + leaderText + "</span>" +
       "</div>" +
       "<p style=\"font-size:0.74rem; color:var(--text-muted); margin-top:0.25rem;\">" + escapeAttr(curWkInfo.label) + " en curso · Estado actual: <b>" + escapeAttr(computeWeekWinnerLabel(curWkBucket.yoPts, curWkBucket.claraPts)) + "</b> · Total Pines: <b>" + totalPinsCombined + "</b> · Rachas sumadas: <b>" + totalStreakCombined + "</b>.</p>" +
       "<div style=\"display:grid; grid-template-columns:1fr 1fr; gap:0.65rem; margin-top:0.75rem;\">" +
         "<div style=\"padding:0.65rem; border-radius:10px; background:rgba(99,102,241,0.12); border:1px solid rgba(99,102,241,0.35);\">" +
-          "<div style=\"font-size:0.8rem; color:var(--text-muted);\">Alejandra</div>" +
+          "<div style=\"font-size:0.8rem; color:var(--text-muted);\">Genesys</div>" +
           "<div style=\"font-size:1.35rem; font-weight:800; color:#a5b4fc;\">" + d.yoPts + " pts</div>" +
           "<div style=\"font-size:0.74rem; color:#c7d2fe; margin-top:0.35rem;\">🏅 Pines: <b>" + alePins.total + "</b> · Racha: 🔥 <b>" + aleStreak.weeklySessions + "/" + WEEKLY_GOAL_SESSIONS + "</b> (total " + aleStreak.currentStreak + ")</div>" +
         "</div>" +
@@ -2251,7 +2363,7 @@ function renderWorkoutDuelSection() {
 }
 
 function awardAutomaticDuelPointsForSession(userKey, statusText, extraStreakBonus) {
-  var whoName = (userKey === "clara") ? "Clara" : "Alejandra";
+  var whoName = (userKey === "clara") ? "Clara" : "Genesys";
   var pts = 15;
   if (statusText.indexOf("Excelente") !== -1) pts = 20;
   else if (statusText.indexOf("Molestia") !== -1) pts = 12;
@@ -2327,7 +2439,7 @@ function renderWorkoutSubmodules(container) {
   if (currentUser === 'clara') {
     renderClaraWorkoutModule(host);
   } else {
-    renderAlejandraWorkoutModule(host);
+    renderGenesysWorkoutModule(host);
   }
 }
 
@@ -2355,6 +2467,7 @@ function renderClaraWorkoutModule(container) {
     '<div class="battle-header-card" style="background: linear-gradient(135deg, rgba(236,72,153,0.2) 0%, rgba(99,102,241,0.2) 100%); border-color: #ec4899;">' +
       '<h3 style="font-size:1.1rem; margin-bottom:0.2rem;">Plan de Entrenamiento - Clara</h3>' +
       '<p style="font-size:0.75rem; color:var(--text-muted);">' + escapeAttr(locPool.info) + '</p>' +
+      '<p style="font-size:0.72rem; color:var(--text-muted); margin-top:0.3rem;">Rutina orientativa, no rehabilitación. Confirma con tu fisioterapeuta o traumatólogo qué movimientos y cargas son adecuados para ti.</p>' +
     '</div>' +
 
     '<div class="location-toggle-bar">' +
@@ -2444,9 +2557,9 @@ function renderClaraWorkoutModule(container) {
 }
 
 /* ---------------------------------------------------------
-   MÓDULO DE ALEJANDRA (MISMO CATÁLOGO DE 30 x GRUPO ADAPTADO A CASA)
+   MÓDULO DE GENESYS (MISMO CATÁLOGO DE 30 x GRUPO ADAPTADO A CASA)
    --------------------------------------------------------- */
-function renderAlejandraWorkoutModule(container) {
+function renderGenesysWorkoutModule(container) {
   var streakInfo = evaluateWeeklyStreakState("yo");
   var stats = countUserPinsStats("yo");
   var userPinMap = (toggledPins && toggledPins.yo) ? toggledPins.yo : {};
@@ -2464,8 +2577,8 @@ function renderAlejandraWorkoutModule(container) {
     renderWorkoutSubNavBar("rutina") +
 
     '<div class="battle-header-card" style="background: linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(16,185,129,0.2) 100%); border-color: #34d399;">' +
-      '<h3 style="font-size:1.1rem; margin-bottom:0.2rem;">Plan de Entrenamiento - Alejandra</h3>' +
-      '<p style="font-size:0.75rem; color:var(--text-muted);">Mismo catálogo de 30 ejercicios por grupo adaptado a casa (mancuernas, barra, straps, discos y gomas; sin rodillo).</p>' +
+      '<h3 style="font-size:1.1rem; margin-bottom:0.2rem;">Plan de Entrenamiento - Genesys</h3>' +
+      '<p style="font-size:0.75rem; color:var(--text-muted);">Catálogo orientativo adaptado al material de casa. No es rehabilitación ni garantiza que cada ejercicio sea adecuado para tu espalda; valida los movimientos con tu profesional sanitario.</p>' +
     '</div>' +
 
     '<div class="card" style="margin-bottom:0.75rem;">' +
@@ -2600,11 +2713,13 @@ function toggleGroupSelection(groupKey) {
   } else {
     selectedGroups.push(groupKey);
   }
+  resetCurrentRoutineChecks();
   saveSelectedGroups();
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
 }
 
 function switchWorkoutLocation(loc) {
+  if (currentWorkoutLocation !== loc) resetCurrentRoutineChecks();
   currentWorkoutLocation = loc;
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
 }
@@ -2623,7 +2738,7 @@ function hasSessionLoggedTodayForCurrentUser() {
 
 function logWorkoutSession(statusText) {
   if (hasSessionLoggedTodayForCurrentUser()) {
-    var whoLabel = (currentUser === "clara") ? "Clara" : "Alejandra";
+    var whoLabel = (currentUser === "clara") ? "Clara" : "Genesys";
     var ok = window.confirm(whoLabel + " ya tiene una sesión registrada hoy. ¿Seguro que quieres registrar otra sesión hoy?");
     if (!ok) return;
   }
@@ -2631,7 +2746,7 @@ function logWorkoutSession(statusText) {
   var dateStr = new Date().toLocaleDateString("es-ES");
   var zoneName = (currentUser === "clara")
     ? ((currentWorkoutLocation === "casa") ? "En Casa (Clara)" : "Gimnasio (Clara)")
-    : "En Casa (Alejandra)";
+    : "En Casa (Genesys)";
 
   var loadsSummary = recordSessionLoadsForProgress(currentUser, zoneName, statusText, dateStr);
   var streakRes = registerSessionInWeeklyStreak(currentUser);
