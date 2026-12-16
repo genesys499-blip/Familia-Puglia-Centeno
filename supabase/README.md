@@ -19,7 +19,7 @@ La base de datos registra, en este orden, las siguientes migraciones:
 5. `20261216142313_least_privilege_household_tables`
 6. `20261216152533_chat_sender_uses_household_role`
 
-Los scripts originales de esa secuencia no estaban presentes en el repositorio durante esta revisión. No se debe inventar su contenido ni declarar aplicada una migración nueva solo por añadir un archivo SQL. Recuperar y versionar los scripts exactos es una tarea de mantenimiento independiente.
+El repositorio incluye ahora el script exacto de la última migración de chat registrada en producción: `20261216152533_chat_sender_uses_household_role.sql`. Se ha versionado para que el historial de código refleje lo que ya está aplicado; **no se ha vuelto a ejecutar**. Los scripts de las cinco migraciones anteriores aún deben recuperarse del historial original antes de intentar reconstruir una secuencia completa. No se deben inventar ni volver a ejecutar migraciones ya aplicadas.
 
 ## Reglas de seguridad verificadas
 
