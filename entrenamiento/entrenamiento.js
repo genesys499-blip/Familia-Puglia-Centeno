@@ -847,21 +847,12 @@ function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
   if (selectedVideo) {
     var watchUrl = "https://www.youtube.com/watch?v=" + selectedVideo.id;
     var thumbnailUrl = "https://img.youtube.com/vi/" + selectedVideo.id + "/hqdefault.jpg";
-    var localFile = typeof window !== "undefined" &&
-      window.location && window.location.protocol === "file:";
-
-    if (localFile) {
-      mediaHtml = '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Abrir vídeo de ' + safeTitle + ' en YouTube" style="display:flex;position:relative;width:176px;height:118px;align-items:center;justify-content:center;overflow:hidden;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:#0f172a;text-decoration:none;">' +
-        '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;opacity:.78;">' +
-        '<span style="position:absolute;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Abrir vídeo</span></a>';
-    } else {
-      mediaHtml = '<details style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
-        '<summary aria-label="Cargar vídeo de ' + safeTitle + '" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;list-style:none;">' +
-        '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.78;">' +
-        '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Ver vídeo</span></summary>' +
-        '<iframe src="https://www.youtube-nocookie.com/embed/' + selectedVideo.id + '?rel=0" title="Demostración: ' + safeTitle + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="display:block;width:100%;aspect-ratio:16/9;border:0;"></iframe>' +
-        '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:.4rem .55rem;color:#f8fafc;font-size:.72rem;text-align:center;">Abrir en YouTube</a></details>';
-    }
+    mediaHtml = '<details style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
+      '<summary aria-label="Reproducir vídeo de ' + safeTitle + ' dentro de la tarjeta" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;list-style:none;">' +
+      '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.78;">' +
+      '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Ver vídeo aquí</span></summary>' +
+      '<iframe src="https://www.youtube-nocookie.com/embed/' + selectedVideo.id + '?rel=0" title="Demostración: ' + safeTitle + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="display:block;width:100%;aspect-ratio:16/9;border:0;"></iframe>' +
+      '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:.4rem .55rem;color:#f8fafc;font-size:.72rem;text-align:center;">Si no carga, abrir en YouTube</a></details>';
     videoDescription = 'Vídeo elegido: ' + escapeAttr(selectedVideo.label) + '.';
   } else {
     mediaHtml = '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Buscar una demostración de ' + safeTitle + ' en YouTube" style="display:flex;flex-direction:column;gap:.45rem;width:176px;height:118px;box-sizing:border-box;align-items:center;justify-content:center;text-align:center;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:linear-gradient(145deg,#17233a,#0f172a);color:#f8fafc;text-decoration:none;padding:.6rem;">' +
