@@ -104,6 +104,7 @@ function fetchSupabaseMessages() {
   try {
     sb.from("mensajes_internos")
       .select("*")
+      .eq("household_id", auth.householdId)
       .order("creado_en", { ascending: true })
       .limit(100)
       .then(function(res) {
@@ -136,10 +137,11 @@ function subscribeSupabaseMessages() {
       .channel("chat_mensajes_internos_live")
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "mensajes_internos" },
+        { event: "INSERT", schema: "public", table: "mensajes_internos", filter: "household_id=eq." + getChatAuthenticatedContext().householdId },
         function(payload) {
           var row = payload && payload.new ? payload.new : null;
-          if (!row) return;
+          var auth = getChatAuthenticatedContext();
+          if (!row || !auth || String(row.household_id) !== String(auth.householdId)) return;
           var mapped = {
             id: row.id ? String(row.id) : "sb_" + Date.now(),
             sender: row.remitente === "clara" ? "clara" : "genesys",
@@ -242,6 +244,7 @@ function sendInternalChatMsg(presetText, forceEmergency) {
       sb.from("mensajes_internos")
         .insert([
           {
+            household_id: auth.householdId,
             mensaje: entry.text,
             es_emergencia: entry.isEmergency,
             creado_en: nowIso
