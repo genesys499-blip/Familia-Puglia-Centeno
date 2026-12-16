@@ -538,6 +538,7 @@ function normalizePrivateBodyProfile(raw, profileKey) {
   if (!Array.isArray(result.weightHistory)) result.weightHistory = [];
   if (!ACTIVITY_FACTORS[result.activity]) result.activity = "moderado";
   if (typeof result.autoCalcMaintenance !== "boolean") result.autoCalcMaintenance = true;
+  if (result.calorieSex !== "male" && result.calorieSex !== "female") result.calorieSex = "female";
   return result;
 }
 
@@ -820,13 +821,13 @@ var FPC_EXERCISE_FIGURE_COUNTER = 0;
 
 function getExerciseVisualAnimationSVG(exType, exName) {
   var exerciseLabel = normalizeSpanishText(exName || "");
-  var skin = "#e2b49a";
+  var skin = "#efc4a4";
   var hair = "#334155";
-  var shirt = "#6366f1";
+  var shirt = "#7654c8";
   var shorts = "#1e293b";
   var floor = "#475569";
   var weight = "#fbbf24";
-  var highlight = "#34d399";
+  var highlight = "#31c99a";
 
   // Tarjeta visual común: cada patrón muestra una postura y una trayectoria
   // diferentes, además de los músculos principales y la indicación técnica.
@@ -1524,10 +1525,16 @@ var MEAL_SLOTS = [
 ];
 
 var GOAL_MODES = {
-  mantenimiento: { label: "Mantenimiento", deltaKcal: 0, desc: "Equilibrio calórico para sostener peso y rendimiento." },
-  perdida: { label: "Pérdida de grasa", deltaKcal: -400, desc: "Déficit moderado para reducir grasa conservando fuerza y proteína." },
-  masa: { label: "Subir masa muscular", deltaKcal: 300, desc: "Superávit controlado para acompañar el progreso en cargas." }
+  mantenimiento: { label: "Mantenimiento", deltaKcal: 0, desc: "Objetivo diario calculado con tus datos actuales." },
+  perdida: { label: "Pérdida de grasa", deltaKcal: -400, desc: "Objetivo diario orientado a reducir grasa de forma gradual." },
+  masa: { label: "Subir masa muscular", deltaKcal: 300, desc: "Objetivo diario orientado a ganar masa muscular progresivamente." }
 };
+
+function formatWorkoutKcal(value) {
+  var rounded = Math.round(Number(value) || 0);
+  try { return new Intl.NumberFormat("es-ES").format(rounded); }
+  catch (e) { return String(rounded); }
+}
 
 var ACTIVITY_FACTORS = {
   sedentario: { label: "Sedentario (poco movimiento)", factor: 1.2 },
@@ -1615,12 +1622,14 @@ function findFoodReferenceMatch(foodNameText) {
   return null;
 }
 
-function calculateMifflinMaintenance(weightKg, heightCm, ageYears, activityKey) {
+function calculateMifflinMaintenance(weightKg, heightCm, ageYears, activityKey, calorieSex) {
   var w = Math.max(35, Number(weightKg) || 70);
   var h = Math.max(120, Number(heightCm) || 165);
   var a = Math.max(14, Number(ageYears) || 30);
   var actObj = ACTIVITY_FACTORS[activityKey] || ACTIVITY_FACTORS.moderado;
-  var bmr = (10 * w) + (6.25 * h) - (5 * a) - 161;
+  // Mifflin–St Jeor: la constante depende del sexo usado por la ecuación.
+  var sexConstant = calorieSex === "male" ? 5 : -161;
+  var bmr = (10 * w) + (6.25 * h) - (5 * a) + sexConstant;
   var tdee = Math.round((bmr * actObj.factor) / 10) * 10;
   return Math.max(1100, tdee);
 }
@@ -1643,8 +1652,9 @@ function defaultBodyProfile(userKey) {
     heightCm: height,
     age: age,
     activity: activity,
+    calorieSex: "female",
     autoCalcMaintenance: true,
-    customMaintenance: calculateMifflinMaintenance(weight, height, age, activity),
+    customMaintenance: calculateMifflinMaintenance(weight, height, age, activity, "female"),
     weightHistory: []
   };
 }
@@ -1715,9 +1725,9 @@ function saveNutritionLog() {
 function getEffectiveMaintenanceForUser(userKey) {
   var prof = getUserBodyProfile(userKey);
   if (prof.autoCalcMaintenance) {
-    return calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
+    return calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex);
   }
-  return Math.max(800, Number(prof.customMaintenance) || calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity));
+  return Math.max(800, Number(prof.customMaintenance) || calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex));
 }
 
 function getUserTodayNutrition(userKey) {
@@ -1797,6 +1807,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
   var wEl = document.getElementById("nut-weight-input");
   var hEl = document.getElementById("nut-height-input");
   var aEl = document.getElementById("nut-age-input");  var actEl = document.getElementById("nut-activity-select");
+  var sexEl = document.getElementById("nut-calorie-sex-select");
   var maintEl = document.getElementById("nut-maint-input");
   var watchEl = document.getElementById("nut-watch-input");
 
@@ -1812,6 +1823,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
     var aVal = parseInt(aEl.value, 10);
     if (!isNaN(aVal) && aVal >= 14 && aVal <= 105) prof.age = aVal;
   }
+  if (sexEl && (sexEl.value === "male" || sexEl.value === "female")) prof.calorieSex = sexEl.value;
   if (actEl && ACTIVITY_FACTORS[actEl.value]) prof.activity = actEl.value;
 
   if (fromManualMaintInput && maintEl) {
@@ -1824,7 +1836,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
     // Cada cambio de peso, altura, edad o actividad reactiva el cálculo automático.
     // El mantenimiento manual solo se conserva si se edita expresamente ese campo.
     prof.autoCalcMaintenance = true;
-    prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
+    prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex);
   }
 
   saveBodyProfileLog();
@@ -1841,7 +1853,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
 function recalculateAutoMaintenanceNow() {
   var prof = getUserBodyProfile(currentUser);
   prof.autoCalcMaintenance = true;
-  prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
+  prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex);
   saveBodyProfileLog();
 
   var dayRec = getUserTodayNutrition(currentUser);
@@ -2147,7 +2159,7 @@ function addBodyWeightEntry() {
 
   prof.weightKg = rounded;
   if (prof.autoCalcMaintenance) {
-    prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
+    prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex);
   }
   saveBodyProfileLog();
   var dayRec = getUserTodayNutrition(currentUser);
@@ -2162,7 +2174,7 @@ function deleteBodyWeightEntry(entryId) {
   if (prof.weightHistory.length > 0) {
     prof.weightKg = prof.weightHistory[0].weightKg;
     if (prof.autoCalcMaintenance) {
-      prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity);
+      prof.customMaintenance = calculateMifflinMaintenance(prof.weightKg, prof.heightCm, prof.age, prof.activity, prof.calorieSex);
     }
   }
   saveBodyProfileLog();
@@ -2202,10 +2214,17 @@ function renderNutritionAndMealsSection() {
     watchStatusHtml = "Consumidas vs reloj (" + tot.totalKcal + " vs " + tot.watchKcal + " kcal): <span style=\"color:#34d399; font-weight:700;\">Empatadas (0 kcal)</span>.";
   }
 
+  var goalKcalForMode = function(modeKey) {
+    var mode = GOAL_MODES[modeKey] || GOAL_MODES.mantenimiento;
+    return Math.max(900, tot.baseMaint + mode.deltaKcal);
+  };
   var modeButtonsHtml = "" +
-    "<button class=\"loc-btn " + (dayRec.goalMode === "mantenimiento" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('mantenimiento')\">⚖️ Mantenimiento</button>" +
-    "<button class=\"loc-btn " + (dayRec.goalMode === "perdida" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('perdida')\">🔥 Pérdida de grasa</button>" +
-    "<button class=\"loc-btn " + (dayRec.goalMode === "masa" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('masa')\">💪 Subir masa muscular</button>";
+    "<button class=\"loc-btn " + (dayRec.goalMode === "mantenimiento" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('mantenimiento')\">⚖️ Mantenimiento · " + formatWorkoutKcal(goalKcalForMode("mantenimiento")) + " kcal</button>" +
+    "<button class=\"loc-btn " + (dayRec.goalMode === "perdida" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('perdida')\">🔥 Pérdida de grasa · " + formatWorkoutKcal(goalKcalForMode("perdida")) + " kcal</button>" +
+    "<button class=\"loc-btn " + (dayRec.goalMode === "masa" ? "active" : "") + "\" onclick=\"setNutritionGoalMode('masa')\">💪 Subir masa muscular · " + formatWorkoutKcal(goalKcalForMode("masa")) + " kcal</button>";
+
+  var calorieSexOptionsHtml = "<option value=\"female\"" + (prof.calorieSex === "female" ? " selected" : "") + ">Femenina</option>" +
+    "<option value=\"male\"" + (prof.calorieSex === "male" ? " selected" : "") + ">Masculina</option>";
 
   var activityOptionsHtml = Object.keys(ACTIVITY_FACTORS).map(function(k) {
     var sel = (prof.activity === k) ? " selected" : "";
@@ -2298,7 +2317,7 @@ function renderNutritionAndMealsSection() {
           "<span style=\"font-size:0.76rem; font-weight:700; color:var(--accent);\">📏 Datos de " + escapeAttr(profileLabel) + " (editables)</span>" +
           "<button class=\"inv-btn-mini\" style=\"font-size:0.7rem;\" onclick=\"recalculateAutoMaintenanceNow()\">🔄 Recalcular auto</button>" +
         "</div>" +
-        "<div style=\"display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0.45rem; margin-bottom:0.45rem;\">" +
+        "<div style=\"display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:0.45rem; margin-bottom:0.45rem;\">" +
           "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
             "<label style=\"font-size:0.7rem;\">Peso (kg):</label>" +
             "<input type=\"number\" id=\"nut-weight-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + prof.weightKg + "\" step=\"0.1\" min=\"35\" max=\"300\" onchange=\"updateBodyProfileAndCalc(false)\">" +
@@ -2311,6 +2330,10 @@ function renderNutritionAndMealsSection() {
             "<label style=\"font-size:0.7rem;\">Edad:</label>" +
             "<input type=\"number\" id=\"nut-age-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + prof.age + "\" min=\"14\" max=\"105\" onchange=\"updateBodyProfileAndCalc(false)\">" +
           "</div>" +
+          "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
+            "<label style=\"font-size:0.7rem;\">Fórmula de gasto:</label>" +
+            "<select id=\"nut-calorie-sex-select\" class=\"mini-select\" style=\"width:100%; min-width:0; box-sizing:border-box;\" onchange=\"updateBodyProfileAndCalc(false)\">" + calorieSexOptionsHtml + "</select>" +
+          "</div>" +
         "</div>" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
           "<label style=\"font-size:0.7rem;\">Nivel de actividad:</label>" +
@@ -2321,11 +2344,11 @@ function renderNutritionAndMealsSection() {
       "</div>" +
 
       "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.35rem;\">" + modeButtonsHtml + "</div>" +
-      "<p style=\"font-size:0.7rem;color:var(--text-muted);margin-bottom:0.75rem;\">La base de mantenimiento es tu referencia. El objetivo diario cambia automáticamente según el programa elegido: mantenimiento, -400 kcal para pérdida o +300 kcal para masa.</p>" +
+      "<p style=\"font-size:0.7rem;color:var(--text-muted);margin-bottom:0.75rem;\">Cada opción muestra tu objetivo diario final. Se actualiza al cambiar tu peso, estatura, edad, actividad o fórmula de gasto.</p>" +
 
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.55rem; margin-bottom:0.75rem;\">" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
-          "<label style=\"font-size:0.74rem;\">Mantenimiento base (kcal, referencia fija):</label>" +
+          "<label style=\"font-size:0.74rem;\">Mantenimiento estimado (kcal):</label>" +
           "<input type=\"number\" id=\"nut-maint-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + tot.baseMaint + "\" min=\"800\" max=\"6000\" onchange=\"updateBodyProfileAndCalc(true)\">" +
         "</div>" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
