@@ -25,6 +25,28 @@ function escMascota(str) {
     .replace(/>/g, "&gt;");
 }
 
+function isSafeMascotaImageDataUrl(value) {
+  if (typeof value !== "string" || value.length > 7 * 1024 * 1024) return false;
+  return /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(value);
+}
+
+function getSafeMascotaImageHtml(value, altText) {
+  if (!isSafeMascotaImageDataUrl(value)) return "";
+  return '<img src="' + value + '" alt="' + escMascota(altText || "Foto de mascota") + '" loading="lazy" referrerpolicy="no-referrer">';
+}
+
+function validateMascotaImageFile(file, event) {
+  var allowed = ["image/png", "image/jpeg", "image/webp"];
+  if (!file || allowed.indexOf(String(file.type || "").toLowerCase()) === -1 || file.size > 5 * 1024 * 1024) {
+    if (event && event.target) event.target.value = "";
+    if (typeof window !== "undefined" && typeof window.alert === "function") {
+      window.alert("La foto debe estar en PNG, JPG o WebP y no superar los 5 MB.");
+    }
+    return false;
+  }
+  return true;
+}
+
 function ensureMascotaStyles() {
   var id = "fpc-mascota-final-styles";
   var styleEl = document.getElementById(id);
@@ -437,8 +459,8 @@ function normalizeMascotaState(rawObj) {
 
   var rr = (rawObj.recuerdo && typeof rawObj.recuerdo === "object") ? rawObj.recuerdo : {};
   def.recuerdo = {
-    dayaPhoto: typeof rr.dayaPhoto === "string" ? rr.dayaPhoto : "",
-    hamtiPhoto: typeof rr.hamtiPhoto === "string" ? rr.hamtiPhoto : "",
+    dayaPhoto: isSafeMascotaImageDataUrl(rr.dayaPhoto) ? rr.dayaPhoto : "",
+    hamtiPhoto: isSafeMascotaImageDataUrl(rr.hamtiPhoto) ? rr.hamtiPhoto : "",
     familyMemories: Array.isArray(rr.familyMemories) ? rr.familyMemories : []
   };
 
@@ -448,14 +470,17 @@ function normalizeMascotaState(rawObj) {
     bella: {
       name: "Bella",
       breed: "Pastor malinois",
-      photo: typeof rb.photo === "string" ? rb.photo : "",
+      photo: isSafeMascotaImageDataUrl(rb.photo) ? rb.photo : "",
       owner: typeof rb.owner === "string" ? rb.owner : "",
       phone: typeof rb.phone === "string" ? rb.phone : "",
       address: typeof rb.address === "string" ? rb.address : "",
       vet: typeof rb.vet === "string" ? rb.vet : "",
       notes: typeof rb.notes === "string" ? rb.notes : ""
     },
-    extraPets: Array.isArray(rt.extraPets) ? rt.extraPets : []
+    extraPets: Array.isArray(rt.extraPets) ? rt.extraPets.map(function(p) {
+      var pet = p && typeof p === "object" ? p : {};
+      return Object.assign({}, pet, { photo: isSafeMascotaImageDataUrl(pet.photo) ? pet.photo : "" });
+    }) : []
   };
 
   return def;
@@ -481,34 +506,88 @@ var mascotaState = loadMascotaLocal();
 
 function trySyncMascotaCloudQuiet(stObj) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-  var client = (typeof supabaseClient !== "undefined" && supabaseClient) ? supabaseClient : null;
-  if (!client) return;
-  var hhId = (typeof HOUSEHOLD_ID !== "undefined" && HOUSEHOLD_ID) ? HOUSEHOLD_ID : null;
-  if (!hhId) return;
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext()
+    : null;
+  var client = bridge && bridge.supabaseClient ? bridge.supabaseClient
+    : ((typeof window !== "undefined" && window.supabaseClient) ? window.supabaseClient : null);
+  var userId = bridge && bridge.userId ? bridge.userId : null;
+  var hhId = bridge && bridge.householdId ? bridge.householdId
+    : ((typeof HOUSEHOLD_ID !== "undefined" && HOUSEHOLD_ID) ? HOUSEHOLD_ID : null);
+  if (!client || !userId || !hhId) return;
 
   try {
-    client
-      .from("app_records")
-      .select("id")
-      .eq("household_id", hhId)
-      .eq("record_type", MASCOTA_RECORD_TYPE)
-      .maybeSingle()
+    client.from("app_records").select("id")
+      .eq("household_id", hhId).eq("record_type", MASCOTA_RECORD_TYPE)
+      .eq("scope", "shared")
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle()
       .then(function(res) {
-        if (!res || res.error) return;
+        if (!res || res.error) {
+          if (res && res.error) console.warn("No se pudo consultar el registro de mascota:", res.error.message);
+          return;
+        }
         if (res.data && res.data.id) {
-          client
-            .from("app_records")
-            .update({ data: stObj, scope: "shared", updated_at: stObj.updatedAt || new Date().toISOString() })
+          client.from("app_records")
+            .update({ data: stObj, scope: "shared", user_id: userId, updated_at: stObj.updatedAt || new Date().toISOString() })
             .eq("id", res.data.id)
-            .then(function() {});
+            .eq("scope", "shared")
+            .then(function(updateRes) {
+              if (updateRes && updateRes.error) console.warn("No se pudo actualizar el registro de mascota:", updateRes.error.message);
+            });
         } else {
-          client
-            .from("app_records")
-            .insert({ household_id: hhId, record_type: MASCOTA_RECORD_TYPE, scope: "shared", data: stObj, updated_at: stObj.updatedAt || new Date().toISOString() })
-            .then(function() {});
+          client.from("app_records")
+            .insert({ household_id: hhId, user_id: userId, record_type: MASCOTA_RECORD_TYPE, scope: "shared", data: stObj, updated_at: stObj.updatedAt || new Date().toISOString() })
+            .then(function(insertRes) {
+              if (insertRes && insertRes.error) console.warn("No se pudo crear el registro de mascota:", insertRes.error.message);
+            });
         }
       });
-  } catch (e) {}
+  } catch (e) {
+    console.warn("Error sincronizando el módulo de mascota:", e);
+  }
+}
+
+var mascotaCloudLoadInProgress = false;
+var mascotaCloudLoadedForUser = null;
+
+function loadMascotaFromCloud(force) {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext() : null;
+  var client = bridge && bridge.supabaseClient;
+  var userId = bridge && bridge.userId;
+  var hhId = bridge && bridge.householdId;
+  if (!client || !userId || !hhId || mascotaCloudLoadInProgress) return Promise.resolve(false);
+  if (!force && mascotaCloudLoadedForUser === userId) return Promise.resolve(false);
+
+  mascotaCloudLoadInProgress = true;
+  return client.from("app_records").select("data, updated_at")
+    .eq("household_id", hhId).eq("record_type", MASCOTA_RECORD_TYPE)
+    .eq("scope", "shared")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle()
+    .then(function(res) {
+      if (res && res.error) throw res.error;
+      mascotaCloudLoadedForUser = userId;
+      if (!res || !res.data || !res.data.data) return false;
+      var cloudState = normalizeMascotaState(res.data.data);
+      var localState = loadMascotaLocal();
+      var cloudTime = new Date(cloudState.updatedAt || res.data.updated_at || 0).getTime() || 0;
+      var localTime = new Date(localState.updatedAt || 0).getTime() || 0;
+      if (cloudTime >= localTime) {
+        mascotaState = cloudState;
+        saveMascotaLocal(mascotaState);
+        var host = document.getElementById("seccion-dinamica");
+        var title = document.getElementById("seccion-titulo");
+        if (host && title && title.textContent.indexOf("Mascota") !== -1) renderMascotaModule(host);
+        return true;
+      }
+      trySyncMascotaCloudQuiet(localState);
+      return false;
+    })
+    .catch(function(err) {
+      console.warn("No se pudo cargar Mascota desde Supabase:", err && err.message ? err.message : err);
+      return false;
+    })
+    .finally(function() { mascotaCloudLoadInProgress = false; });
 }
 
 function persistMascota() {
@@ -798,9 +877,10 @@ function markPlantCare(plantId, action) {
 function handleMemorialPhoto(targetPet, event) {
   mascotaState = normalizeMascotaState(mascotaState);
   var file = event && event.target && event.target.files && event.target.files[0];
-  if (!file) return;
+  if (!file || (targetPet !== "daya" && targetPet !== "hamti") || !validateMascotaImageFile(file, event)) return;
   var reader = new FileReader();
   reader.onload = function(ev) {
+    if (!ev.target || !isSafeMascotaImageDataUrl(ev.target.result)) return;
     mascotaState = normalizeMascotaState(mascotaState);
     if (targetPet === "daya") mascotaState.recuerdo.dayaPhoto = ev.target.result;
     if (targetPet === "hamti") mascotaState.recuerdo.hamtiPhoto = ev.target.result;
@@ -817,7 +897,6 @@ function addFamilyMemory() {
   var petEl = document.getElementById("mem-pet-select");
   var momentEl = document.getElementById("mem-moment-input");
   var textEl = document.getElementById("mem-text-input");
-
   var teller = (tellerEl && tellerEl.value) ? tellerEl.value.trim() : "";
   var pet = (petEl && petEl.value) ? petEl.value : "Daya";
   var moment = (momentEl && momentEl.value) ? momentEl.value.trim() : "";
@@ -864,9 +943,10 @@ function saveBellaData() {
 function handleBellaPhoto(event) {
   mascotaState = normalizeMascotaState(mascotaState);
   var file = event && event.target && event.target.files && event.target.files[0];
-  if (!file) return;
+  if (!file || !validateMascotaImageFile(file, event)) return;
   var reader = new FileReader();
   reader.onload = function(ev) {
+    if (!ev.target || !isSafeMascotaImageDataUrl(ev.target.result)) return;
     mascotaState = normalizeMascotaState(mascotaState);
     mascotaState.titas.bella.photo = ev.target.result;
     mascotaState.statusMsg = "Foto de Bella guardada.";
@@ -880,14 +960,13 @@ var pendingExtraPetPhoto = "";
 
 function handleExtraPetPhotoInput(event) {
   var file = event && event.target && event.target.files && event.target.files[0];
-  if (!file) return;
+  if (!file || !validateMascotaImageFile(file, event)) return;
   var reader = new FileReader();
   reader.onload = function(ev) {
+    if (!ev.target || !isSafeMascotaImageDataUrl(ev.target.result)) return;
     pendingExtraPetPhoto = ev.target.result;
     var prev = document.getElementById("extra-pet-preview");
-    if (prev) {
-      prev.innerHTML = '<img src="' + ev.target.result + '" alt="Vista previa mascota">';
-    }
+    if (prev) prev.innerHTML = getSafeMascotaImageHtml(pendingExtraPetPhoto, "Vista previa mascota");
   };
   reader.readAsDataURL(file);
 }
@@ -1269,17 +1348,17 @@ function renderRecuerdoAreaView() {
         '<div class="msc-card">' +
           '<div class="msc-card-name">' + MASCOTA_ICONS.recuerdo + ' Daya</div>' +
           '<div class="msc-photo-box">' +
-            (rec.dayaPhoto ? '<img src="' + rec.dayaPhoto + '" alt="Foto de Daya">' : "Anade una foto de Daya") +
+            (getSafeMascotaImageHtml(rec.dayaPhoto, "Foto de Daya") || "Anade una foto de Daya") +
           '</div>' +
-          '<label class="btn-secondary" style="text-align:center;">' + (rec.dayaPhoto ? "Cambiar foto de Daya" : "Elegir foto de Daya") + '<input type="file" accept="image/*" style="display:none;" onchange="handleMemorialPhoto(\'daya\', event)"></label>' +
+          '<label class="btn-secondary" style="text-align:center;">' + (rec.dayaPhoto ? "Cambiar foto de Daya" : "Elegir foto de Daya") + '<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="handleMemorialPhoto(\'daya\', event)"></label>' +
         '</div>' +
 
         '<div class="msc-card">' +
           '<div class="msc-card-name">' + MASCOTA_ICONS.recuerdo + ' Hamti</div>' +
           '<div class="msc-photo-box">' +
-            (rec.hamtiPhoto ? '<img src="' + rec.hamtiPhoto + '" alt="Foto de Hamti">' : "Anade una foto de Hamti") +
+            (getSafeMascotaImageHtml(rec.hamtiPhoto, "Foto de Hamti") || "Anade una foto de Hamti") +
           '</div>' +
-          '<label class="btn-secondary" style="text-align:center;">' + (rec.hamtiPhoto ? "Cambiar foto de Hamti" : "Elegir foto de Hamti") + '<input type="file" accept="image/*" style="display:none;" onchange="handleMemorialPhoto(\'hamti\', event)"></label>' +
+          '<label class="btn-secondary" style="text-align:center;">' + (rec.hamtiPhoto ? "Cambiar foto de Hamti" : "Elegir foto de Hamti") + '<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="handleMemorialPhoto(\'hamti\', event)"></label>' +
         '</div>' +
       '</div>' +
     '</div>' +
@@ -1328,7 +1407,7 @@ function renderTitasAreaView() {
     extrasHtml += '' +
       '<div class="msc-extra-row">' +
         '<div class="msc-extra-thumb">' +
-          (ep.photo ? '<img src="' + ep.photo + '" alt="' + escMascota(ep.name) + '">' : "Foto") +
+          (getSafeMascotaImageHtml(ep.photo, "Foto de " + (ep.name || "mascota")) || "Foto") +
         '</div>' +
         '<div class="msc-extra-info">' +
           '<div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">' +
@@ -1352,9 +1431,9 @@ function renderTitasAreaView() {
     '<div class="msc-section">' +
       '<div class="msc-section-title">Ficha de Bella - Pastor malinois</div>' +
       '<div class="msc-photo-box" style="height:185px;">' +
-        (b.photo ? '<img src="' + b.photo + '" alt="Foto de Bella">' : "Anade una foto de Bella") +
+        (getSafeMascotaImageHtml(b.photo, "Foto de Bella") || "Anade una foto de Bella") +
       '</div>' +
-      '<label class="btn-secondary" style="display:inline-block; margin-bottom:0.75rem;">Subir foto de Bella<input type="file" accept="image/*" style="display:none;" onchange="handleBellaPhoto(event)"></label>' +
+      '<label class="btn-secondary" style="display:inline-block; margin-bottom:0.75rem;">Subir foto de Bella<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="handleBellaPhoto(event)"></label>' +
 
       '<div class="msc-two-col">' +
         '<div class="profile-form-group">' +
@@ -1386,7 +1465,7 @@ function renderTitasAreaView() {
       '<div class="msc-section-title">' + MASCOTA_ICONS.mascotas + ' Mascotas</div>' +
       (extrasHtml ? '<div style="margin-bottom:0.7rem;">' + extrasHtml + "</div>" : "") +
       '<div class="msc-photo-box" id="extra-pet-preview" style="height:130px;">Foto de la mascota</div>' +
-      '<label class="btn-secondary" style="display:inline-block; margin-bottom:0.65rem;">Elegir foto<input type="file" accept="image/*" style="display:none;" onchange="handleExtraPetPhotoInput(event)"></label>' +
+      '<label class="btn-secondary" style="display:inline-block; margin-bottom:0.65rem;">Elegir foto<input type="file" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="handleExtraPetPhotoInput(event)"></label>' +
       '<div class="msc-two-col">' +
         '<input type="text" id="extra-pet-name" class="profile-input" placeholder="Nombre de la mascota...">' +
         '<input type="text" id="extra-pet-type" class="profile-input" placeholder="Tipo o raza (ej. gato, perro)...">' +
@@ -1406,6 +1485,7 @@ function renderTitasAreaView() {
 function renderMascotaModule(container) {
   ensureMascotaStyles();
   mascotaState = loadMascotaLocal();
+  loadMascotaFromCloud(false);
 
   var host = container || document.getElementById("seccion-dinamica");
   if (!host) return;
@@ -1429,6 +1509,7 @@ function renderMascotaModule(container) {
 }
 
 window.renderMascotaModule = renderMascotaModule;
+window.loadMascotaFromCloud = loadMascotaFromCloud;
 window.openMascotaArea = openMascotaArea;
 window.backMascotaHub = backMascotaHub;
 window.toggleFrodoItem = toggleFrodoItem;
