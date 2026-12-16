@@ -905,7 +905,7 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
   var absGlow = '<path d="M76 48 Q84 46 92 48 L90 64 Q84 67 78 64Z" fill="url(#' + uid + 'active)" opacity=".78"/>';
   var legGlow = '<path d="M72 78 Q77 77 80 80 L77 91 Q75 95 71 94 L70 88Z M88 80 Q91 77 96 78 L97 88 L94 94 Q90 95 89 91Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
   var gluteGlow = '<path d="M71 65 Q77 62 83 66 L82 74 Q77 77 72 73Z M85 66 Q91 62 97 65 L96 73 Q91 77 86 74Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
-  var keyFigures =  var keyFigures = {
+  var keyFigures = {
     chest_press: function() {
       gear = '<path d="M43 40 L43 81 M37 42 L49 42 M43 77 L111 77" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round"/><rect x="106" y="34" width="5" height="22" rx="2" fill="#94a3b8"/>';
       body = '<path d="M51 17 Q44 18 44 26 Q45 32 52 33 Q59 31 58 25 Q58 18 51 17Z" fill="' + skin + '"/><path d="M46 24 Q47 15 55 18 Q61 20 57 28 Q53 24 46 24Z" fill="#332a2b"/>' +
@@ -916,7 +916,6 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
       muscle = '<path d="M56 39 Q61 37 66 41 L69 52 L59 51Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
       return "Press de pecho · empuje horizontal sentado";
     },
-    pushup: function()
     pushup: function() {
       gear = /declinad/.test(label) ? '<path d="M137 72 L160 72 L160 98 L137 98Z" fill="#475569"/><path d="M139 76 L158 76" stroke="#94a3b8" stroke-width="2"/>' : '';
       body = '<circle cx="27" cy="39" r="7" fill="' + skin + '"/><path d="M21 37 Q22 29 30 32 Q35 35 33 41 Q28 37 21 37Z" fill="#332a2b"/>' +
@@ -958,7 +957,6 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
       muscle = '<path d="M48 38 Q56 37 62 42 L69 47 L63 51 Q55 47 48 45Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
       return "Remo inclinado · codos hacia atrás";
     },
-    pulldown:
     pulldown: function() {
       gear = '<path d="M43 10 L126 10" stroke="#94a3b8" stroke-width="4"/><path d="M43 10 L43 99 M43 43 L63 43" stroke="#64748b" stroke-width="3"/><path d="M55 75 L120 75" stroke="#64748b" stroke-width="4"/><path d="M60 75 L60 96 M113 75 L113 96" stroke="#64748b" stroke-width="3"/>';
       body = '<circle cx="84" cy="22" r="7" fill="' + skin + '"/><path d="M78 20 Q79 12 87 15 Q92 18 90 25 Q84 20 78 20Z" fill="#332a2b"/>' +
@@ -968,7 +966,6 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
       muscle = backGlow + shoulderGlow;
       return "Jalón al pecho · tracción vertical sentado";
     },
-    squat:
     squat: function() {
       body = front + '<path d="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"><animate attributeName="d" values="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99;M72 76 L65 83 L75 92 M81 77 L74 84 L78 92 M91 77 L98 84 L94 92 M98 76 L105 83 L96 92;M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" dur="2.2s" repeatCount="indefinite"/></path><path d="M65 98 L77 98 M91 98 L104 98" stroke="#e2e8f0" stroke-width="3"/>';
       muscle = legGlow + gluteGlow;
