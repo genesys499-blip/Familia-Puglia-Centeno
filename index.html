@@ -441,6 +441,20 @@
 
     var HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 
+    // Contexto único de autenticación compartido por los módulos de la aplicación.
+    // El perfil guardado localmente nunca se utiliza como prueba de identidad.
+    window.supabaseClient = supabaseClient;
+    window.HOUSEHOLD_ID = HOUSEHOLD_ID;
+    window.getAuthenticatedAppContext = function() {
+      var authUser = currentAuthUser || null;
+      return {
+        supabaseClient: supabaseClient,
+        userId: authenticatedAppUserId || (authUser && authUser.id) || null,
+        profileKey: authUser ? getProfileKeyFromEmail(authUser.email) : null,
+        householdId: HOUSEHOLD_ID
+      };
+    };
+
     var STORAGE_KEY_SHIFTS_ANNUAL = "fpc_shifts_annual_2026_v1";
     var STORAGE_KEY_SHIFT_MSG = "fpc_shifts_status_msg_v3";
     var STORAGE_KEY_WORKOUT_PROFILES = "fpc_workout_profiles_2026_v1";
@@ -760,7 +774,7 @@
 
       ensureYearMonths(store, ACTIVE_YEAR);
 
-      if (supabaseClient) {
+      if (supabaseClient && authenticatedAppUserId) {
         supabaseClient
           .from('app_records')
           .select('data')
@@ -801,7 +815,7 @@
 
       refreshUserSummaryCards();
 
-      if (!supabaseClient) return;
+      if (!supabaseClient || !authenticatedAppUserId) return;
 
       var nowIso = new Date().toISOString();
 
@@ -826,6 +840,7 @@
               .update({
                 data: shiftsByYear,
                 scope: 'shared',
+                user_id: authenticatedAppUserId,
                 updated_at: nowIso
               })
               .eq('id', existingRow.id)
@@ -840,6 +855,7 @@
             .from('app_records')
             .insert({
               household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
               record_type: 'shifts_annual',
               scope: 'shared',
               data: shiftsByYear,
@@ -1893,8 +1909,8 @@
 
     function syncMuroPostsToCloud() {
       saveMuroPostsLocal(muroPostsCache);
-      if (!supabaseClient) {
-        setMuroSyncStatus("Guardado en este dispositivo.", false);
+      if (!supabaseClient || !authenticatedAppUserId) {
+        setMuroSyncStatus("Guardado en este dispositivo · inicia sesión para sincronizar.", false);
         return;
       }
 
@@ -1922,6 +1938,7 @@
               .update({
                 data: muroPostsCache,
                 scope: "shared",
+                user_id: authenticatedAppUserId,
                 updated_at: nowIso
               })
               .eq("id", existingRow.id)
@@ -1938,6 +1955,7 @@
             .from("app_records")
             .insert({
               household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
               record_type: "muro_posts",
               scope: "shared",
               data: muroPostsCache,
@@ -1961,7 +1979,7 @@
       muroPostsCache = localPosts;
       renderMuroFeed();
 
-      if (!supabaseClient) return;
+      if (!supabaseClient || !authenticatedAppUserId) return;
 
       supabaseClient
         .from("app_records")
@@ -2082,6 +2100,8 @@
 
       currentAuthUser = user;
       authenticatedAppUserId = user.id;
+      window.currentAuthUser = user;
+      window.authenticatedAppUserId = user.id;
       currentUser = profileKey;
       saveCurrentUser(currentUser);
 
@@ -2139,6 +2159,8 @@
       }
       currentAuthUser = null;
       authenticatedAppUserId = null;
+      window.currentAuthUser = null;
+      window.authenticatedAppUserId = null;
       showAuthGate('Has cerrado sesión correctamente.', false);
       var password = document.getElementById('auth-password');
       if (password) password.value = '';
@@ -2156,6 +2178,8 @@
         } else if (event === 'SIGNED_OUT') {
           currentAuthUser = null;
           authenticatedAppUserId = null;
+          window.currentAuthUser = null;
+          window.authenticatedAppUserId = null;
           showAuthGate('', false);
         }
       });
