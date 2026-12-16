@@ -19,7 +19,7 @@ var CHAT_EMERGENCY_QUICK = [
 ];
 
 var chatViewState = {
-  user: localStorage.getItem(CHAT_STORAGE_USER) || "alejandra",
+  user: localStorage.getItem(CHAT_STORAGE_USER) || "genesys",
   emergency: false,
   online: typeof navigator !== "undefined" ? navigator.onLine : true,
   messages: [],
@@ -37,17 +37,21 @@ function escChatText(val) {
     .replace(/>/g, "&gt;");
 }
 
+function getChatAuthenticatedContext() {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext()
+    : null;
+  var client = bridge && bridge.supabaseClient ? bridge.supabaseClient
+    : ((typeof window !== "undefined" && window.supabaseClient) ? window.supabaseClient : null);
+  var userId = bridge && bridge.userId ? bridge.userId : null;
+  var householdId = bridge && bridge.householdId ? bridge.householdId : null;
+  if (!client || !userId || !householdId) return null;
+  return { client: client, userId: userId, householdId: householdId };
+}
+
 function getChatSupabaseClient() {
-  if (window.supabaseClient && typeof window.supabaseClient.from === "function") {
-    return window.supabaseClient;
-  }
-  if (window.sb && typeof window.sb.from === "function") {
-    return window.sb;
-  }
-  if (window.supabase && typeof window.supabase.from === "function") {
-    return window.supabase;
-  }
-  return null;
+  var auth = getChatAuthenticatedContext();
+  return auth ? auth.client : null;
 }
 
 function formatChatHora(isoDate) {
@@ -109,7 +113,7 @@ function fetchSupabaseMessages() {
           var row = res.data[i];
           var mapped = {
             id: row.id ? String(row.id) : "sb_" + i + "_" + (row.creado_en || ""),
-            sender: row.remitente === "clara" ? "clara" : "alejandra",
+            sender: row.remitente === "clara" ? "clara" : "genesys",
             text: row.mensaje || "",
             time: formatChatHora(row.creado_en),
             isEmergency: !!row.es_emergencia
@@ -138,7 +142,7 @@ function subscribeSupabaseMessages() {
           if (!row) return;
           var mapped = {
             id: row.id ? String(row.id) : "sb_" + Date.now(),
-            sender: row.remitente === "clara" ? "clara" : "alejandra",
+            sender: row.remitente === "clara" ? "clara" : "genesys",
             text: row.mensaje || "",
             time: formatChatHora(row.creado_en),
             isEmergency: !!row.es_emergencia
@@ -198,7 +202,7 @@ function ensureChatStyles() {
 function switchChatProfile() {
   // La identidad del chat procede de la sesión de Supabase, no de un selector manual.
   if (typeof currentUser !== "undefined") {
-    chatViewState.user = currentUser === "clara" ? "clara" : "alejandra";
+    chatViewState.user = currentUser === "clara" ? "clara" : "genesys";
   }
   paintChatScreen();
 }
@@ -209,8 +213,14 @@ function toggleChatEmergency() {
 }
 
 function sendInternalChatMsg(presetText, forceEmergency) {
+  var auth = getChatAuthenticatedContext();
+  if (!auth) {
+    chatViewState.status = "Inicia sesión para enviar mensajes compartidos.";
+    paintChatScreen();
+    return;
+  }
   var inputEl = document.getElementById("ch-msg-input");
-  var msgText = typeof presetText === "string" ? presetText.trim() : (inputEl ? inputEl.value.trim() : "");
+  var msgText = (typeof presetText === "string" ? presetText.trim() : (inputEl ? inputEl.value.trim() : "")).slice(0, 2000);
   if (!msgText) return;
 
   var isEm = !!forceEmergency || !!chatViewState.emergency;
@@ -232,7 +242,6 @@ function sendInternalChatMsg(presetText, forceEmergency) {
       sb.from("mensajes_internos")
         .insert([
           {
-            remitente: entry.sender,
             mensaje: entry.text,
             es_emergencia: entry.isEmergency,
             creado_en: nowIso
@@ -339,7 +348,7 @@ function paintChatScreen(container) {
 
 function renderChatModule(container) {
   if (typeof currentUser !== "undefined") {
-    chatViewState.user = currentUser === "clara" ? "clara" : "alejandra";
+    chatViewState.user = currentUser === "clara" ? "clara" : "genesys";
   }
   chatViewState.messages = loadLocalChatMsgs();
   chatViewState.online = typeof navigator !== "undefined" ? navigator.onLine : true;
