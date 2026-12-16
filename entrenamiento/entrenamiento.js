@@ -819,360 +819,65 @@ function saveWorkoutProgressLoads() {
 
 var FPC_EXERCISE_FIGURE_COUNTER = 0;
 
-function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
-  var label = normalizeSpanishText(exName || "");
-  var tag = normalizeSpanishText(exTag || "");
-  var desc = normalizeSpanishText(exDescription || "");
-  FPC_EXERCISE_FIGURE_COUNTER += 1;
-  var uid = "fpc3d" + FPC_EXERCISE_FIGURE_COUNTER;
-  var key = "";
-  var rules = [
-    { key: "deadbug", re: /dead bug|bicho muerto/, title: "Dead Bug · extensión contralateral", muscles: "Transverso abdominal, recto abdominal y oblicuos.", cue: "Extiende el brazo y la pierna contrarios sin despegar la zona lumbar.", accent: "#fb7185" },
-    { key: "vacuum", re: /vacio abdominal|stomach vacuum|control de faja profunda|respiracion diafragmatica/, title: "Vacío abdominal · control del transverso", muscles: "Transverso abdominal y musculatura profunda de la faja.", cue: "Exhala y recoge suavemente el abdomen; evita forzar la apnea.", accent: "#fb7185" },
-    { key: "bird_dog", re: /bird.?dog|perro de caza/, title: "Bird-Dog · estabilidad cruzada", muscles: "Multífidos, transverso abdominal y glúteo mayor.", cue: "Alarga brazo y pierna contrarios manteniendo la pelvis quieta.", accent: "#fb7185" },
-    { key: "mobility", re: /thread the needle|rotacion toracica en cuadrupedia/, title: "Rotación torácica · movilidad en cuadrupedia", muscles: "Columna torácica, hombro y musculatura estabilizadora.", cue: "Rota desde el tronco con la pelvis estable y sin forzar el cuello.", accent: "#fb7185" },
-    { key: "pallof", re: /pallof|anti.?rotacion/, title: "Press Pallof · resistencia a la rotación", muscles: "Oblicuos, transverso abdominal y glúteo medio.", cue: "Empuja la banda al frente sin girar el tronco.", accent: "#fb7185" },
-    { key: "crawl", re: /bear crawl|gateo del oso|crab walk|caminata del cangrejo|bear hold|cuadrupedia.*rodillas/, title: "Gateo · coordinación en cuadrupedia", muscles: "Hombros, abdomen, glúteos y cuádriceps.", cue: "Avanza con apoyos alternos manteniendo la pelvis estable.", accent: "#fb7185" },
-    { key: "mountain_climber", re: /mountain climber|escalador/, title: "Mountain Climber · rodillas al pecho", muscles: "Abdominales, flexores de cadera y hombros.", cue: "Alterna las rodillas sin hundir la zona lumbar.", accent: "#fb7185" },
-    { key: "plank", re: /plancha|plank|body saw|shoulder tap/, title: "Plancha · estabilidad del tronco", muscles: "Abdominales, glúteos y estabilizadores del hombro.", cue: "Mantén cabeza, tronco y pelvis alineados.", accent: "#fb7185" },
-    { key: "burpee", re: /burpee/, title: "Burpee adaptado · suelo y vuelta a la posición", muscles: "Piernas, glúteos, pecho y hombros.", cue: "Apoya las manos, lleva los pies atrás con control y vuelve a incorporarte.", accent: "#fb7185" },
-    { key: "dip", re: /dip machine|fondos en maquina|fondos entre barras|fondos en paralelas/, title: "Fondos · extensión de codo", muscles: "Tríceps, pectoral y deltoides anterior.", cue: "Desciende flexionando los codos y empuja sin encoger los hombros.", accent: "#fb7185" },
-    { key: "pushup", re: /flexiones|flexion de brazos|push.?up|lagartija|fondos en suelo|fondos entre sillas/, title: "Flexión · empuje horizontal", muscles: "Pectoral, tríceps y deltoides anterior.", cue: "Baja el pecho con el cuerpo alineado y empuja el suelo.", accent: "#fb7185" },
-    { key: "chest_press", re: /press.*pecho|press inclinado|press declinado|chest press|apertura|peck.?deck|cruce de polea|press svend|floor fly/, title: "Press de pecho · empuje horizontal", muscles: "Pectoral mayor, tríceps y deltoides anterior.", cue: "Lleva las manos al frente a la altura del pecho; no hacia arriba.", accent: "#fb7185" },
-    { key: "pullover", re: /pull.?over|pullover/, title: "Pull-over · extensión de hombro", muscles: "Dorsal ancho, pectoral y serrato anterior.", cue: "Lleva los brazos en arco sobre la cabeza y vuelve con control.", accent: "#fb7185" },
-    { key: "overhead_press", re: /press militar|press de hombro|shoulder press|arnold|landmine|push press|clean.?and.?press|cargada y empuje|thruster/, title: "Press vertical · empuje sobre la cabeza", muscles: "Deltoides, tríceps y zona media.", cue: "Empuja sobre la cabeza manteniendo las costillas controladas.", accent: "#fb7185" },
-    { key: "lateral_hold", re: /sostenimiento isometrico lateral/, title: "Sostenimiento lateral · hombros estables", muscles: "Deltoides medio y estabilizadores escapulares.", cue: "Mantén los brazos a la altura de los hombros sin elevarlos hacia las orejas.", accent: "#fb7185" },
-    { key: "lateral_raise", re: /elevacion.*lateral|lateral raise|vuelos laterales|elevacion.*frontal|front raise|elevaciones en .y.|elevaciones en .w.|scaption|circulos de brazos|press cubano|w.?press/, title: "Elevación · control del hombro", muscles: "Deltoides y estabilizadores escapulares.", cue: "Eleva los brazos sin impulso y controla la bajada.", accent: "#fb7185" },
-    { key: "wall_slide", re: /wall slide|deslizamiento.*pared|antebrazos en pared/, title: "Deslizamiento en pared · control escapular", muscles: "Serrato anterior, trapecio inferior y deltoides.", cue: "Desliza los brazos por la pared sin arquear la espalda.", accent: "#fb7185" },
-    { key: "cuff", re: /rotacion externa|rotacion interna|manguito|rotator|band.*pull.?apart|pajaros|reverse fly|rear delt/, title: "Rotación y apertura · control escapular", muscles: "Manguito rotador, deltoides posterior y romboides.", cue: "Mueve el hombro con el codo controlado y sin girar el tronco.", accent: "#fb7185" },
-    { key: "triceps", re: /triceps|press frances|extension.*codo|extension de brazo/, title: "Extensión · trabajo de tríceps", muscles: "Tríceps braquial.", cue: "Extiende el codo manteniendo estable el brazo.", accent: "#fb7185" },
-    { key: "leg_curl", re: /curl femoral|leg curl/, title: "Curl femoral · flexión de rodilla", muscles: "Isquiotibiales y glúteos.", cue: "Flexiona la rodilla sin levantar la pelvis y vuelve despacio.", accent: "#fb7185" },
-    { key: "calf_raise", re: /pantorrilla|calf raise|elevacion de talones|gemelos/, title: "Elevación de talones · extensión de tobillo", muscles: "Gemelos y sóleo.", cue: "Eleva el talón con apoyo estable y baja de forma controlada.", accent: "#fb7185" },
-    { key: "hip_abduction", re: /abduccion de cadera|aduccion de cadera|abductores|aductores/, title: "Cadera · apertura y cierre de piernas", muscles: "Glúteo medio y musculatura aductora.", cue: "Mueve la pierna desde la cadera sin girar el tronco.", accent: "#fb7185" },
-    { key: "leg_machine", re: /extension.*cuadriceps|leg extension/, title: "Extensión de rodilla · cuádriceps", muscles: "Cuádriceps.", cue: "Extiende la rodilla con control y vuelve despacio.", accent: "#fb7185" },
-    { key: "biceps", re: /curl|biceps|supinacion de antebrazo/, title: "Curl · flexión controlada del codo", muscles: "Bíceps y musculatura flexora del antebrazo.", cue: "Flexiona el codo sin balancear el tronco.", accent: "#fb7185" },
-    { key: "straight_pulldown", re: /brazos rectos.*(pulldown|jalon|banda)|pulldown.*brazos rectos|jalon.*brazos rectos/, title: "Pulldown con brazos rectos · extensión de hombro", muscles: "Dorsal ancho, redondo mayor y tríceps como estabilizador.", cue: "Lleva la banda o barra desde arriba hasta los muslos con los codos casi extendidos.", accent: "#fb7185" },
-    { key: "pulldown", re: /jalon|pulldown|pull.?down|dominada|traccion descendente|ski erg|skierg/, title: "Tracción vertical · espalda", muscles: "Dorsal ancho, bíceps y musculatura escapular.", cue: "Lleva los codos hacia las costillas y controla el regreso.", accent: "#fb7185" },
-    { key: "row", re: /remo|row|face pull|remo alto|encogimiento|retraccion escapular|arrastre de toalla|arrastre/, title: "Remo · tracción horizontal", muscles: "Dorsal ancho, romboides y deltoides posterior.", cue: "Lleva los codos atrás y junta las escápulas sin encorvarte.", accent: "#fb7185" },
-    { key: "snatch", re: /snatch|arrancada unilateral/, title: "Arrancada ligera · extensión y recepción", muscles: "Glúteos, hombros y musculatura estabilizadora.", cue: "Extiende la cadera y guía la carga cerca del cuerpo.", accent: "#fb7185" },
-    { key: "hinge", re: /peso muerto|deadlift|bisagra|rumano|romanian|good morning/, title: "Bisagra · extensión de cadera", muscles: "Glúteos, isquiotibiales y espalda estabilizadora.", cue: "Lleva la cadera atrás con la espalda neutra y la carga cerca.", accent: "#fb7185" },
-    { key: "lunge", re: /zancada|lunge|split squat|sentadilla bulgara|step.?up/, title: "Zancada y paso lateral · apoyo estable", muscles: "Glúteos y cuádriceps de la pierna de apoyo.", cue: "Mantén el pie y la rodilla alineados mientras cambias el apoyo.", accent: "#fb7185" },
-    { key: "leg_press", re: /prensa de piernas|leg press/, title: "Prensa de piernas · empuje de plataforma", muscles: "Cuádriceps y glúteo mayor.", cue: "Extiende las piernas sin bloquear las rodillas y controla el regreso.", accent: "#fb7185" },
-    { key: "wall_sit", re: /wall sit|sentadilla isometrica en pared/, title: "Wall Sit · sentadilla isométrica", muscles: "Cuádriceps, glúteos y zona media.", cue: "Mantén la espalda apoyada y las rodillas alineadas con los pies.", accent: "#fb7185" },
-    { key: "squat", re: /sentadilla|squat|wall ball/, title: "Sentadilla · flexión de cadera y rodillas", muscles: "Cuádriceps, glúteos e isquiotibiales.", cue: "Baja entre las caderas y mantén las rodillas alineadas.", accent: "#fb7185" },
-    { key: "bridge", re: /puente de gluteo|glute bridge|hip thrust|patada de gluteo|frog pump/, title: "Puente · extensión de cadera", muscles: "Glúteo mayor e isquiotibiales.", cue: "Eleva la pelvis apretando glúteos sin arquear la espalda.", accent: "#fb7185" },
-    { key: "jumping_jack", re: /jumping jack|step jack/, title: "Step Jack · apertura alterna", muscles: "Deltoides, glúteos y abductores de cadera.", cue: "Abre un pie cada vez y coordina los brazos sin impacto.", accent: "#fb7185" },
-    { key: "high_knee", re: /high knee|rodillas altas|marcha rapida/, title: "Marcha alta · rodillas alternas", muscles: "Flexores de cadera, cuádriceps y zona media.", cue: "Eleva una rodilla cada vez manteniendo el tronco erguido.", accent: "#fb7185" },
-    { key: "skater", re: /skater|patinador|monster walk|caminata lateral con banda/, title: "Patinador lateral · apoyo unilateral", muscles: "Glúteos, cuádriceps y abductores.", cue: "Desplázate de lado con pasos controlados y rodilla alineada.", accent: "#fb7185" },
-    { key: "boxing", re: /shadow boxing|boxeo de sombra|golpes de velocidad|band punches/, title: "Golpeo · rotación controlada", muscles: "Hombros, brazos y zona media.", cue: "Alterna golpes sin bloquear el codo ni girar bruscamente.", accent: "#fb7185" },
-    { key: "wall_drive", re: /wall drive|empujar pared|empuje de trineo/, title: "Empuje inclinado · fuerza de piernas", muscles: "Glúteos, cuádriceps, hombros y core.", cue: "Inclina el cuerpo como una pieza y empuja desde las piernas.", accent: "#fb7185" },
-    { key: "floor_transition", re: /transicion.*suelo|levantarse del suelo/, title: "Transición suelo a de pie · control del tronco", muscles: "Piernas, glúteos y estabilizadores abdominales.", cue: "Apóyate y levántate sin impulso lumbar.", accent: "#fb7185" },
-    { key: "pulldown", re: /jalon|pulldown|pull.?down|dominada|traccion descendente|ski erg/, title: "Tracción vertical · espalda", muscles: "Dorsal ancho, bíceps y musculatura escapular.", cue: "Lleva los codos hacia las costillas y controla el regreso.", accent: "#fb7185" },
-    { key: "carry", re: /paseo|carry|caminar|farmer|suitcase/, title: "Transporte · marcha estable", muscles: "Agarre, trapecio y musculatura estabilizadora del tronco.", cue: "Camina erguida, con pasos controlados y sin inclinarte.", accent: "#fb7185" }
+function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
+  var exerciseTitle = String(exName || "Ejercicio");
+  var safeTitle = escapeAttr(exerciseTitle);
+  var normalized = typeof normalizeSpanishText === "function"
+    ? normalizeSpanishText(exerciseTitle)
+    : exerciseTitle.toLowerCase();
+  var curatedVideos = [
+    { re: /remo seal|seal row/, id: "Sm8O4hjJr9M", label: "Seal Row con mancuernas" },
+    { re: /pulldown.*brazos rectos.*(banda|elastica)|brazos rectos.*(banda|elastica).*pulldown/, id: "10tZlKH7sKY", label: "Pulldown con banda y brazos rectos" },
+    { re: /pulldown.*brazos rectos.*(polea|cable)|brazos rectos.*(polea|cable).*pulldown/, id: "CLlpzP02cgs", label: "Pulldown en polea con brazos rectos" },
+    { re: /wall slides|deslizamientos de pared/, id: "CC0Lbl5MRkI", label: "Deslizamientos de pared para hombros" }
   ];
-  for (var ri = 0; ri < rules.length; ri++) {
-    if (rules[ri].re.test(label)) { key = rules[ri].key; break; }
-  }
-  if (!key) {
-    if (exType === "pull") key = "row";
-    else if (exType === "press") key = "chest_press";
-    else if (exType === "leg") key = "squat";
-    else if (exType === "core") key = "plank";
-    else key = "carry";
-  }
-  var d = rules.filter(function(item) { return item.key === key; })[0] || rules[0];
-  var skin = "url(#" + uid + "skin)";
-  var body = "";
-  var gear = "";
-  var muscle = "";
-  var floor = '<line x1="10" y1="101" x2="158" y2="101" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>';
-  var front = '<ellipse cx="84" cy="15" rx="7" ry="8" fill="' + skin + '"/><path d="M78 14 Q78 5 86 7 Q93 9 91 17 Q87 12 78 14Z M91 13 Q99 15 96 23 Q94 21 92 20Z" fill="#332a2b"/>' +
-    '<path d="M70 29 Q76 25 84 28 Q92 25 98 29 Q103 33 104 43 L98 59 Q94 66 97 71 L92 78 L76 78 L71 71 Q74 65 70 59 L64 43 Q65 34 70 29Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".48" stroke-width="1"/>' +
-    '<path d="M70 34 Q77 30 83 33 L83 46 Q76 48 71 44Z M85 33 Q92 30 99 34 L98 44 Q92 48 85 46Z" fill="url(#' + uid + 'top)" stroke="#dbeafe" stroke-opacity=".28"/>' +
-    '<path d="M75 64 Q84 67 94 64 L98 78 Q84 82 70 78Z" fill="url(#' + uid + 'shorts)" stroke="#dbeafe" stroke-opacity=".28"/>' +
-    '<path d="M73 77 Q70 82 71 88 L69 97 Q69 100 73 100 Q76 100 77 97 L80 88 Q82 83 82 79 M86 79 Q87 84 89 89 L91 97 Q92 100 96 99 Q99 98 97 95 L95 86 Q94 81 96 77" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<path d="M68 33 Q62 39 63 47 L66 54 Q68 57 71 55 L72 51 L70 43 M100 33 Q106 39 105 47 L102 54 Q100 57 97 55 L96 51 L98 43" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>';
-  var back = '<ellipse cx="84" cy="15" rx="7" ry="8" fill="' + skin + '"/><path d="M78 14 Q78 5 86 7 Q93 9 91 17 Q87 12 78 14Z M91 13 Q99 15 96 23 Q94 21 92 20Z" fill="#332a2b"/>' +
-    '<path d="M70 29 Q76 25 84 28 Q92 25 98 29 Q103 33 104 43 L98 59 Q94 66 97 71 L92 78 L76 78 L71 71 Q74 65 70 59 L64 43 Q65 34 70 29Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".48" stroke-width="1"/>' +
-    '<path d="M69 34 Q84 29 99 34 L97 57 Q84 64 71 57Z" fill="url(#' + uid + 'top)" stroke="#dbeafe" stroke-opacity=".28"/>' +
-    '<path d="M75 64 Q84 67 94 64 L98 78 Q84 82 70 78Z" fill="url(#' + uid + 'shorts)" stroke="#dbeafe" stroke-opacity=".28"/>' +
-    '<path d="M73 77 Q70 82 71 88 L69 97 Q69 100 73 100 Q76 100 77 97 L80 88 Q82 83 82 79 M86 79 Q87 84 89 89 L91 97 Q92 100 96 99 Q99 98 97 95 L95 86 Q94 81 96 77" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<path d="M68 33 Q62 39 63 47 L66 54 Q68 57 71 55 L72 51 L70 43 M100 33 Q106 39 105 47 L102 54 Q100 57 97 55 L96 51 L98 43" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>';
-  var chestGlow = '<path d="M71 36 Q76 32 82 35 Q84 38 82 45 Q77 47 72 44Z M86 35 Q92 32 97 36 L96 44 Q91 47 86 45 Q84 38 86 35Z" fill="url(#' + uid + 'active)" opacity=".86"/>';
-  var backGlow = '<path d="M69 37 Q73 33 79 35 L80 54 Q76 58 71 54Z M89 35 Q95 33 99 37 L97 54 Q92 58 88 54Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
-  var shoulderGlow = '<path d="M65 34 Q68 30 72 33 Q75 37 71 41 Q67 42 65 38Z M96 33 Q100 30 103 34 L103 38 Q100 42 96 41 Q93 37 96 33Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
-  var armGlow = '<path d="M64 39 Q68 38 69 42 L71 50 Q70 54 67 54 L64 48Z M99 42 Q100 38 104 39 L104 48 L101 54 Q98 54 97 50Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
-  var absGlow = '<path d="M76 48 Q84 46 92 48 L90 64 Q84 67 78 64Z" fill="url(#' + uid + 'active)" opacity=".78"/>';
-  var legGlow = '<path d="M72 78 Q77 77 80 80 L77 91 Q75 95 71 94 L70 88Z M88 80 Q91 77 96 78 L97 88 L94 94 Q90 95 89 91Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
-  var gluteGlow = '<path d="M71 65 Q77 62 83 66 L82 74 Q77 77 72 73Z M85 66 Q91 62 97 65 L96 73 Q91 77 86 74Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
-  var keyFigures = {
-    chest_press: function() {
-      gear = '<path d="M43 40 L43 81 M37 42 L49 42 M43 77 L111 77" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round"/><rect x="106" y="34" width="5" height="22" rx="2" fill="#94a3b8"/>';
-      body = '<path d="M51 17 Q44 18 44 26 Q45 32 52 33 Q59 31 58 25 Q58 18 51 17Z" fill="' + skin + '"/><path d="M46 24 Q47 15 55 18 Q61 20 57 28 Q53 24 46 24Z" fill="#332a2b"/>' +
-        '<path d="M51 33 Q59 34 65 39 L74 55 L69 66 L54 62 L49 45Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".45"/><path d="M53 36 L65 41 L70 55 L58 58 L51 46Z" fill="url(#' + uid + 'top)"/>' +
-        '<path d="M56 59 Q66 59 72 63 L76 70 L63 75 L52 68Z" fill="url(#' + uid + 'shorts)"/>' +
-        '<path d="M59 68 Q71 68 87 70 L101 74 L98 80 L71 78 L57 75 M62 70 L77 79 L83 88 L82 98 M76 70 L88 78 L101 79 L102 97" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<path d="M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round"><animate attributeName="d" values="M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46;M61 39 Q70 40 77 36 L99 35 M63 45 Q73 46 79 48 L99 48;M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46" dur="2s" repeatCount="indefinite"/></path><path d="M97 38 L104 38 M97 48 L104 48" stroke="#fbbf24" stroke-width="3"/>';
-      muscle = '<path d="M56 39 Q61 37 66 41 L69 52 L59 51Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
-      return "Press de pecho · empuje horizontal sentado";
-    },
-    pushup: function() {
-      gear = /declinad/.test(label) ? '<path d="M137 72 L160 72 L160 98 L137 98Z" fill="#475569"/><path d="M139 76 L158 76" stroke="#94a3b8" stroke-width="2"/>' : '';
-      body = '<circle cx="27" cy="39" r="7" fill="' + skin + '"/><path d="M21 37 Q22 29 30 32 Q35 35 33 41 Q28 37 21 37Z" fill="#332a2b"/>' +
-        '<path d="M34 41 Q54 40 74 48 Q93 56 113 55 L143 49 Q150 48 153 51 Q149 56 140 58 L112 64 Q91 66 72 58 L44 52Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".38" stroke-width="1"/>' +
-        '<path d="M41 43 Q57 43 75 50 Q91 56 111 57 L119 58 L111 62 Q90 63 71 56 L45 50Z" fill="url(#' + uid + 'top)"/>' +
-        '<path d="M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".28" stroke-width=".7" stroke-linejoin="round"><animate attributeName="d" values="M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z;M48 51 Q55 54 62 55 L51 66 L46 76 L42 73 L45 61Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z;M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z" dur="2s" repeatCount="indefinite"/></path>' +
-        '<path d="M68 57 Q86 62 105 62 L128 71 L149 73 M78 59 Q92 64 105 64 L121 76 L143 79" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<path d="M43 50 Q50 51 57 54" stroke="url(#' + uid + 'active)" stroke-width="5" stroke-linecap="round" opacity=".8"/>';
-      muscle = '<path d="M48 45 Q58 45 68 50 L64 55 Q55 53 47 51Z" fill="url(#' + uid + 'active)" opacity=".75"/>';
-      return "Flexión · cuerpo alineado y descenso del pecho";
-    },
-    straight_pulldown: function() {
-      gear = '<path d="M72 10 L121 10 M121 10 L121 30" stroke="#94a3b8" stroke-width="4"/><path d="M91 33 L121 33" stroke="#fbbf24" stroke-width="3"/>';
-      body = '<circle cx="62" cy="28" r="7" fill="' + skin + '"/><path d="M56 26 Q57 18 65 21 Q70 24 68 31 Q62 26 56 26Z" fill="#332a2b"/>' +
-        '<path d="M67 35 Q77 36 85 45 L99 59 L91 67 L76 58 L64 49Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".4"/><path d="M68 37 L78 41 L92 57 L85 60 L73 49Z" fill="url(#' + uid + 'top)"/>' +
-        '<path d="M91 63 L104 68 L106 77 L92 81 L82 73Z" fill="url(#' + uid + 'shorts)"/><path d="M88 77 L81 87 L77 98 M101 77 L108 87 L111 98" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61;M70 39 Q83 44 94 52 L111 67 M74 43 Q87 48 98 57 L116 71;M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = backGlow + shoulderGlow;
-      return "Pulldown con brazos rectos · hombros hacia las caderas";
-    },
-    biceps: function() {
-      body = front + '<path d="M64 34 L58 44 L59 50 M104 34 L110 44 L109 50" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 34 L56 48 L56 61 M104 34 L112 48 L112 61;M64 34 L58 44 L59 50 M104 34 L110 44 L109 50;M64 34 L56 48 L56 61 M104 34 L112 48 L112 61" dur="1.8s" repeatCount="indefinite"/></path><circle cx="59" cy="50" r="4" fill="#fbbf24"/><circle cx="109" cy="50" r="4" fill="#fbbf24"/>';
-      muscle = armGlow;
-      return "Curl · flexión controlada del codo";
-    },
-    triceps: function() {
-      body = front + '<path d="M64 34 L61 22 L62 12 M104 34 L107 22 L106 12" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 34 L60 22 L58 35 M104 34 L108 22 L110 35;M64 34 L61 22 L62 12 M104 34 L107 22 L106 12;M64 34 L60 22 L58 35 M104 34 L108 22 L110 35" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = armGlow;
-      return "Extensión · tríceps";
-    },
-    row: function() {
-      gear = '<path d="M28 66 L127 66 L137 91 L42 91Z" fill="#475569" opacity=".9"/><path d="M38 91 L34 100 M128 91 L132 100" stroke="#94a3b8" stroke-width="4"/>';
-      body = '<circle cx="34" cy="29" r="7" fill="' + skin + '"/><path d="M28 27 Q29 19 37 22 Q42 25 40 32 Q35 28 28 27Z" fill="#332a2b"/>' +
-        '<path d="M40 33 Q55 34 73 44 L96 50 Q106 52 112 57 L107 64 Q96 60 88 59 L66 54 L48 47Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".4" stroke-width="1"/>' +
-        '<path d="M44 36 Q57 38 73 47 L91 51 L84 57 L65 51 L48 45Z" fill="url(#' + uid + 'top)"/>' +
-        '<path d="M102 57 Q116 56 132 55 L144 59 L142 64 L125 65 L109 64Z M111 61 L132 65 L144 75" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<path d="M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54;M53 42 Q51 47 60 48 L72 48 M60 44 Q67 48 77 49 L86 50;M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54" dur="2s" repeatCount="indefinite"/></path>' +
-        '<circle cx="62" cy="61" r="3" fill="#fbbf24"/><circle cx="82" cy="54" r="3" fill="#fbbf24"/>';
-      muscle = '<path d="M48 38 Q56 37 62 42 L69 47 L63 51 Q55 47 48 45Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
-      return "Remo inclinado · codos hacia atrás";
-    },
-    pulldown: function() {
-      gear = '<path d="M43 10 L126 10" stroke="#94a3b8" stroke-width="4"/><path d="M43 10 L43 99 M43 43 L63 43" stroke="#64748b" stroke-width="3"/><path d="M55 75 L120 75" stroke="#64748b" stroke-width="4"/><path d="M60 75 L60 96 M113 75 L113 96" stroke="#64748b" stroke-width="3"/>';
-      body = '<circle cx="84" cy="22" r="7" fill="' + skin + '"/><path d="M78 20 Q79 12 87 15 Q92 18 90 25 Q84 20 78 20Z" fill="#332a2b"/>' +
-        '<path d="M76 30 Q84 27 92 30 L97 51 Q94 59 91 66 L77 66 Q74 58 71 51Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".42"/><path d="M76 33 Q84 30 92 33 L94 50 Q84 55 74 50Z" fill="url(#' + uid + 'top)"/>' +
-        '<path d="M77 64 L92 64 L94 73 Q84 77 75 73Z" fill="url(#' + uid + 'shorts)"/><path d="M78 72 L74 82 L72 95 M90 72 L94 82 L96 95" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14;M74 34 Q68 40 68 48 L68 54 M94 34 Q100 40 100 48 L100 54;M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14" dur="2s" repeatCount="indefinite"/></path><path d="M58 14 L110 14" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
-      muscle = backGlow + shoulderGlow;
-      return "Jalón al pecho · tracción vertical sentado";
-    },
-    squat: function() {
-      body = front + '<path d="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"><animate attributeName="d" values="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99;M72 76 L65 83 L75 92 M81 77 L74 84 L78 92 M91 77 L98 84 L94 92 M98 76 L105 83 L96 92;M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" dur="2.2s" repeatCount="indefinite"/></path><path d="M65 98 L77 98 M91 98 L104 98" stroke="#e2e8f0" stroke-width="3"/>';
-      muscle = legGlow + gluteGlow;
-      return "Sentadilla · cadera y rodillas flexionan";
-    },
-    hinge: function() {
-      body = '<circle cx="98" cy="24" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M94 21 Q95 13 103 17 L105 24Z" fill="#252b38"/><path d="M94 31 L74 49 L60 68" fill="none" stroke="' + skin + '" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M94 31 L75 49 L61 68;M94 31 L66 45 L49 58;M94 31 L75 49 L61 68" dur="2.2s" repeatCount="indefinite"/></path><path d="M91 34 L74 50 L61 68" fill="none" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M61 68 L74 84 L70 99 M61 68 L94 82 L103 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M59 57 L57 76 M65 57 L63 76" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
-      muscle = gluteGlow + legGlow;
-      return "Peso muerto · bisagra de cadera con espalda neutra";
-    },
-    lunge: function() {
-      body = front + '<path d="M72 77 L64 87 L57 98 M81 79 L82 89 L82 99 M91 79 L94 87 L104 96 M98 77 L105 85 L115 85" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M72 77 L64 87 L57 98 M81 79 L82 89 L82 99 M91 79 L94 87 L104 96 M98 77 L105 85 L115 85;M72 77 L66 85 L73 92 M81 79 L77 88 L69 97 M91 79 L97 87 L106 96 M98 77 L108 84 L118 84;M72 77 L64 87 L57 98 M81 79 L82 89 L82 99 M91 79 L94 87 L104 96 M98 77 L105 85 L115 85" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = legGlow + gluteGlow;
-      return "Zancada · baja manteniendo el equilibrio";
-    },
-    bridge: function() {
-      body = '<circle cx="26" cy="73" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M21 70 Q22 62 30 66 L33 73Z" fill="#252b38"/><path d="M34 75 L70 75 L98 61 L113 65" fill="none" stroke="' + skin + '" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M34 75 L70 75 L98 61 L113 65;M34 75 L70 62 L98 45 L113 65;M34 75 L70 75 L98 61 L113 65" dur="2s" repeatCount="indefinite"/></path><path d="M97 61 L119 79 L139 98 M70 75 L82 86 L82 98" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>';
-      muscle = '<ellipse cx="84" cy="66" rx="13" ry="7" fill="url(#' + uid + 'active)"><animate attributeName="cy" values="72;53;72" dur="2s" repeatCount="indefinite"/></ellipse>';
-      return "Puente · extensión de cadera";
-    },
-    leg_machine: function() {
-      gear = '<path d="M48 54 L48 94 M48 62 L72 62" stroke="#94a3b8" stroke-width="4"/><rect x="47" y="88" width="37" height="5" rx="2" fill="#64748b"/>';
-      body = '<circle cx="82" cy="19" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M77 16 Q78 8 86 12 L89 19Z" fill="#252b38"/><path d="M82 27 L82 56" stroke="' + skin + '" stroke-width="14" stroke-linecap="round"/><path d="M72 31 Q82 27 92 31 L91 52 L73 52Z" fill="url(#' + uid + 'top)"/><path d="M74 54 L91 54 L91 63 L74 63Z" fill="url(#' + uid + 'shorts)"/><path d="M77 62 L64 76 L53 76 M87 62 L105 72 L127 72" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M77 62 L64 76 L53 76 M87 62 L105 72 L127 72;M77 62 L64 76 L53 76 M87 62 L110 80 L132 80;M77 62 L64 76 L53 76 M87 62 L105 72 L127 72" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = legGlow;
-      return "Pierna · recorrido controlado de rodilla o tobillo";
-    },
-    plank: function() {
-      body = '<circle cx="27" cy="50" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M22 46 Q23 38 31 42 L34 49Z" fill="#252b38"/><path d="M35 52 L104 57 L133 74" fill="none" stroke="' + skin + '" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/><path d="M43 50 L101 56" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M54 54 L46 74 L32 97 M53 54 L63 75 L65 97 M104 57 L123 76 L145 95" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 48 Q70 45 84 51 L81 61 Q67 62 56 58Z" fill="url(#' + uid + 'active)"/>';
-      return "Plancha · cuerpo alineado y abdomen activo";
-    },
-    deadbug: function() {
-      body = '<circle cx="25" cy="75" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M20 71 Q21 63 29 67 L32 74Z" fill="#252b38"/><path d="M34 76 L91 76" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M51 75 L50 45 M91 76 L111 55 L128 55" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M51 75 L50 45 M91 76 L111 55 L128 55;M51 75 L24 50 M91 76 L113 88 L145 93;M51 75 L50 45 M91 76 L111 55 L128 55" dur="2.4s" repeatCount="indefinite"/></path><path d="M91 76 L111 56 L117 39 M91 76 L111 88 L138 89" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/><ellipse cx="69" cy="76" rx="10" ry="6" fill="url(#' + uid + 'active)"/>';
-      return "Dead Bug · brazo y pierna contrarios";
-    },
-    bird_dog: function() {
-      body = '<circle cx="42" cy="46" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M37 42 Q38 34 46 38 L49 45Z" fill="#252b38"/><path d="M49 51 L103 59" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M58 54 L43 74 L42 97 M97 58 L106 78 L106 97 M54 51 L31 34 L14 34 M102 59 L124 45 L151 42" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M58 54 L43 74 L42 97 M97 58 L106 78 L106 97 M54 51 L31 34 L14 34 M102 59 L124 45 L151 42;M58 54 L43 74 L42 97 M97 58 L106 78 L106 97 M54 51 L43 70 L48 93 M102 59 L118 80 L133 94;M58 54 L43 74 L42 97 M97 58 L106 78 L106 97 M54 51 L31 34 L14 34 M102 59 L124 45 L151 42" dur="2.2s" repeatCount="indefinite"/></path>';
-      muscle = '<ellipse cx="78" cy="57" rx="11" ry="6" fill="url(#' + uid + 'active)"/>';
-      return "Bird-Dog · extensión cruzada";
-    },
-    vacuum: function() {
-      gear = '<path d="M54 96 L54 76 L112 76 L112 96 M59 77 L59 96 M107 77 L107 96" stroke="#64748b" stroke-width="4" fill="none"/>';
-      body = '<circle cx="83" cy="18" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M78 15 Q79 7 87 11 L90 18Z" fill="#252b38"/><path d="M83 26 L83 36" stroke="' + skin + '" stroke-width="5"/><path d="M68 35 Q83 29 98 35 L96 70 Q83 77 70 70Z" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M69 43 Q83 47 97 43 L95 68 Q83 73 71 68Z" fill="url(#' + uid + 'top)"/><path d="M72 49 Q83 53 94 49 L92 65 Q83 69 74 65Z" fill="url(#' + uid + 'active)"><animate attributeName="d" values="M69 49 Q83 55 97 49 L95 68 Q83 74 71 68Z;M73 50 Q83 51 93 50 L92 65 Q83 68 74 65Z;M69 49 Q83 55 97 49 L95 68 Q83 74 71 68Z" dur="2.8s" repeatCount="indefinite"/></path><path d="M70 40 L59 54 L68 61 M96 40 L107 54 L98 61 M72 70 L66 84 L80 88 M94 70 L100 84 L86 88" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>';
-      return "Vacío abdominal · respiración y faja profunda";
-    },
-    carry: function() {
-      body = front + '<path d="M64 34 L59 50 L58 62 M104 34 L109 50 L110 62" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/><path d="M53 62 L63 62 M105 62 L115 62" stroke="#fbbf24" stroke-width="4" stroke-linecap="round"/>';
-      muscle = absGlow + shoulderGlow;
-      return "Transporte · postura erguida y estable";
+  var selectedVideo = null;
+  for (var i = 0; i < curatedVideos.length; i++) {
+    if (curatedVideos[i].re.test(normalized)) {
+      selectedVideo = curatedVideos[i];
+      break;
     }
-  };
-  if (key === "plank" && /pallof|anti.?rotacion/.test(label)) key = "pallof";
-  keyFigures.straight_pulldown = keyFigures.straight_pulldown || keyFigures.pulldown;
-  keyFigures.mobility = function() {
-    body = '<circle cx="42" cy="46" r="7" fill="' + skin + '"/><path d="M37 42 Q38 34 46 38 L49 45Z" fill="#252b38"/><path d="M49 51 L102 59" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84;M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L72 62 L91 68 M102 59 L122 73 L139 84;M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84" dur="2.4s" repeatCount="indefinite"/></path>';
-    muscle = backGlow; return "Thread the Needle · rotación torácica";
-  };
-  keyFigures.leg_curl = function() {
-    body = '<circle cx="28" cy="67" r="7" fill="' + skin + '"/><path d="M23 63 Q24 55 32 59 L35 66Z" fill="#252b38"/><path d="M36 70 L81 70 L104 64" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M39 72 L40 88 L48 97 M104 64 L126 73 L145 73" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/><path d="M104 64 L125 75 L144 75" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round"><animate attributeName="d" values="M104 64 L125 75 L144 75;M104 64 L121 84 L136 89;M104 64 L125 75 L144 75" dur="2s" repeatCount="indefinite"/></path>';
-    muscle = '<ellipse cx="112" cy="66" rx="14" ry="6" fill="url(#' + uid + 'active)"/>'; return "Curl femoral · flexión de rodilla";
-  };
-  keyFigures.calf_raise = function() {
-    body = front + '<path d="M72 78 L72 91 L72 97 M82 78 L82 91 L82 97 M91 78 L91 91 L91 97 M99 78 L99 91 L99 97" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"><animate attributeName="d" values="M72 78 L72 91 L72 97 M82 78 L82 91 L82 97 M91 78 L91 91 L91 97 M99 78 L99 91 L99 97;M72 78 L72 88 L76 93 M82 78 L82 88 L86 93 M91 78 L91 88 L87 93 M99 78 L99 88 L95 93;M72 78 L72 91 L72 97 M82 78 L82 91 L82 97 M91 78 L91 91 L91 97 M99 78 L99 91 L99 97" dur="1.8s" repeatCount="indefinite"/></path>';
-    muscle = legGlow; return "Elevación de talones · subida y bajada";
-  };
-  keyFigures.hip_abduction = function() {
-    body = '<circle cx="38" cy="58" r="7" fill="' + skin + '"/><path d="M33 54 Q34 46 42 50 L45 57Z" fill="#252b38"/><path d="M45 62 L82 67 L104 70" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M48 64 L41 83 L31 96 M102 70 L123 83 L145 87" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M101 70 L125 61 L148 55" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round"><animate attributeName="d" values="M101 70 L123 83 L145 87;M101 70 L125 61 L148 55;M101 70 L123 83 L145 87" dur="2s" repeatCount="indefinite"/></path>';
-    muscle = gluteGlow; return "Abducción de cadera · pierna lateral";
-  };
-  keyFigures.wall_sit = function() {
-    gear = '<line x1="128" y1="8" x2="128" y2="100" stroke="#94a3b8" stroke-width="4"/>';
-    body = '<circle cx="89" cy="23" r="7" fill="' + skin + '"/><path d="M84 20 Q85 12 93 16 L96 23Z" fill="#252b38"/><path d="M88 31 L88 55" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M79 55 L98 55 L98 66 L79 66Z" fill="url(#' + uid + 'shorts)"/><path d="M82 65 L105 76 L106 94 L86 94 M95 65 L75 76 L74 94 L90 94" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>';
-    muscle = legGlow + gluteGlow; return "Wall Sit · posición isométrica";
-  };
-  keyFigures.lateral_hold = function() {
-    body = front + '<path d="M64 34 L54 38 L46 40 M104 34 L114 38 L122 40" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/><circle cx="46" cy="40" r="4" fill="#fbbf24"/><circle cx="122" cy="40" r="4" fill="#fbbf24"/>';
-    muscle = shoulderGlow; return "Sostenimiento lateral · posición isométrica";
-  };
-  keyFigures.pullover = function() {
-    body = '<circle cx="27" cy="69" r="7" fill="' + skin + '"/><path d="M22 65 Q23 57 31 61 L34 68Z" fill="#252b38"/><path d="M35 72 L86 75 L111 65" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M37 72 L86 75" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M50 72 L44 96 M109 67 L130 84 L145 97" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M50 72 L44 45 L58 25" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M50 72 L44 45 L58 25;M50 72 L72 53 L92 45;M50 72 L44 45 L58 25" dur="2.3s" repeatCount="indefinite"/></path><circle cx="58" cy="25" r="4" fill="#fbbf24"/>';
-    muscle = backGlow + chestGlow; return "Pull-over · arco controlado de hombro";
-  };
-  keyFigures.dip = function() {
-    gear = '<path d="M45 37 L45 88 M123 37 L123 88 M45 43 L59 43 M109 43 L123 43" stroke="#94a3b8" stroke-width="3"/>';
-    body = front + '<path d="M64 35 L58 47 L59 57 M104 35 L110 47 L109 57" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 35 L58 47 L59 57 M104 35 L110 47 L109 57;M64 35 L60 42 L61 49 M104 35 L108 42 L107 49;M64 35 L58 47 L59 57 M104 35 L110 47 L109 57" dur="2s" repeatCount="indefinite"/></path>';
-    muscle = chestGlow + armGlow; return "Fondos · empuje con codos flexionados";
-  };
-  keyFigures.wall_slide = function() {
-    gear = '<line x1="128" y1="8" x2="128" y2="101" stroke="#94a3b8" stroke-width="4"/>';
-    body = front + '<path d="M64 34 L55 45 L55 57 M104 34 L113 45 L113 57" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 34 L55 45 L55 57 M104 34 L113 45 L113 57;M64 34 L64 18 L67 9 M104 34 L104 18 L101 9;M64 34 L55 45 L55 57 M104 34 L113 45 L113 57" dur="2.3s" repeatCount="indefinite"/></path>';
-    muscle = shoulderGlow + backGlow; return "Wall Slide · brazos de W a Y";
-  };
-  keyFigures.cuff = function() {
-    body = front + '<path d="M64 35 L56 42 L56 53 M104 35 L112 42 L112 53" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M56 53 L68 53 M112 53 L100 53" stroke="' + skin + '" stroke-width="6" fill="none" stroke-linecap="round"><animate attributeName="d" values="M56 53 L68 53 M112 53 L100 53;M56 53 L56 42 M112 53 L112 42;M56 53 L68 53 M112 53 L100 53" dur="2s" repeatCount="indefinite"/></path>';
-    muscle = shoulderGlow + armGlow; return "Manguito rotador · rotación con codo estable";
-  };
-  keyFigures.leg_press = function() {
-    gear = '<path d="M34 28 L34 92 M27 31 L45 31 M27 92 L45 92" stroke="#94a3b8" stroke-width="4"/><path d="M115 33 L151 21 L154 25 L122 42" fill="#64748b"/>';
-    body = '<circle cx="70" cy="31" r="7" fill="' + skin + '"/><path d="M65 28 Q66 20 74 24 L77 31Z" fill="#252b38"/><path d="M75 38 L93 56 L117 58" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M78 40 L95 55" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M91 56 L74 74 L61 83 M91 56 L112 66 L139 37" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M91 56 L74 74 L61 83 M91 56 L112 66 L139 37;M91 56 L72 72 L55 72 M91 56 L114 65 L146 21;M91 56 L74 74 L61 83 M91 56 L112 66 L139 37" dur="2.2s" repeatCount="indefinite"/></path>';
-    muscle = legGlow + gluteGlow; return "Prensa · empuje de la plataforma";
-  };
-  keyFigures.mountain_climber = function() {
-    body = '<circle cx="27" cy="48" r="7" fill="' + skin + '"/><path d="M22 44 Q23 36 31 40 L34 47Z" fill="#252b38"/><path d="M35 51 L104 58 L132 77" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M42 49 L101 57" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74;M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L100 70 L87 76 M102 58 L87 69 L71 74;M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74" dur="1.3s" repeatCount="indefinite"/></path>';
-    muscle = absGlow + shoulderGlow; return "Mountain Climber · rodillas alternas";
-  };
-  keyFigures.crawl = function() {
-    body = '<circle cx="41" cy="44" r="7" fill="' + skin + '"/><path d="M36 40 Q37 32 45 36 L48 43Z" fill="#252b38"/><path d="M49 49 L102 56" stroke="url(#' + uid + 'top)" stroke-width="13" stroke-linecap="round"/><path d="M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80;M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L105 68 L97 90 M101 56 L126 68 L144 80;M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80" dur="1.8s" repeatCount="indefinite"/></path>';
-    muscle = absGlow + shoulderGlow; return "Gateo · apoyos alternos en cuadrupedia";
-  };
-  keyFigures.burpee = function() {
-    body = '<circle cx="83" cy="30" r="7" fill="' + skin + '"/><path d="M78 27 Q79 19 87 23 L90 30Z" fill="#252b38"/><path d="M83 38 L83 59" stroke="url(#' + uid + 'top)" stroke-width="13" stroke-linecap="round"/><path d="M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98;M77 58 L68 74 L53 92 M89 58 L99 74 L114 92 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98;M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98" dur="2.4s" repeatCount="indefinite"/></path>';
-    muscle = legGlow + chestGlow; return "Burpee adaptado · agáchate y vuelve a subir";
-  };
-  keyFigures.boxing = function() {
-    body = front + '<path d="M64 35 L57 42 L48 38 M104 35 L112 42 L125 37" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 35 L57 42 L48 38 M104 35 L112 42 L125 37;M64 35 L56 43 L39 42 M104 35 L114 42 L132 42;M64 35 L57 42 L48 38 M104 35 L112 42 L125 37" dur="1.2s" repeatCount="indefinite"/></path>';
-    muscle = shoulderGlow + armGlow + absGlow; return "Boxeo de sombra · golpes alternos";
-  };
-  keyFigures.jumping_jack = function() {
-    body = front + '<path d="M64 34 L54 25 L43 18 M104 34 L114 25 L125 18 M73 78 L62 85 L53 96 M96 78 L107 85 L116 96" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M64 34 L62 43 L61 52 M104 34 L106 43 L107 52 M73 78 L77 88 L79 99 M96 78 L93 88 L91 99;M64 34 L54 25 L43 18 M104 34 L114 25 L125 18 M73 78 L62 85 L53 96 M96 78 L107 85 L116 96;M64 34 L62 43 L61 52 M104 34 L106 43 L107 52 M73 78 L77 88 L79 99 M96 78 L93 88 L91 99" dur="1.5s" repeatCount="indefinite"/></path>';
-    muscle = shoulderGlow + legGlow; return "Step Jack · apertura sin salto";
-  };
-  keyFigures.high_knee = function() {
-    body = front + '<path d="M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90;M73 78 L66 84 L72 91 M82 78 L80 87 L79 98 M91 78 L100 85 L98 98 M97 77 L103 83 L109 89;M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90" dur="1.1s" repeatCount="indefinite"/></path>';
-    muscle = legGlow; return "Marcha alta · rodillas alternas";
-  };
-  keyFigures.skater = function() {
-    body = front + '<path d="M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84;M72 78 L66 86 L78 92 M82 79 L77 89 L74 99 M91 78 L101 85 L119 87 M97 77 L108 82 L126 82;M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84" dur="1.6s" repeatCount="indefinite"/></path>';
-    muscle = legGlow + gluteGlow; return "Patinador · paso lateral sin salto";
-  };
-  keyFigures.snatch = function() {
-    body = front + '<path d="M64 35 L61 47 L62 60 M104 35 L108 23 L111 10" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 35 L60 45 L55 58 M104 35 L108 23 L111 10;M64 35 L61 47 L62 60 M104 35 L108 23 L111 10;M64 35 L60 45 L55 58 M104 35 L108 23 L111 10" dur="2s" repeatCount="indefinite"/></path><circle cx="111" cy="10" r="5" fill="#fbbf24"/>';
-    muscle = legGlow + gluteGlow + shoulderGlow; return "Arrancada ligera · extensión de cadera y brazo";
-  };
-  keyFigures.floor_transition = function() {
-    body = '<circle cx="42" cy="76" r="7" fill="' + skin + '"/><path d="M37 72 Q38 64 46 68 L49 75Z" fill="#252b38"/><path d="M50 78 L70 84 L82 67" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M79 67 L91 48 L93 29" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"><animate attributeName="d" values="M79 67 L91 48 L93 29;M79 67 L84 72 L82 92;M79 67 L91 48 L93 29" dur="2.3s" repeatCount="indefinite"/></path><path d="M55 80 L47 96 M70 84 L76 98" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/>';
-    muscle = legGlow + absGlow; return "Transición suelo a de pie · apoyo controlado";
-  };
-  keyFigures.wall_drive = function() {
-    gear = '<line x1="145" y1="12" x2="145" y2="100" stroke="#94a3b8" stroke-width="5"/>';
-    body = '<circle cx="92" cy="29" r="7" fill="' + skin + '"/><path d="M87 26 Q88 18 96 22 L99 29Z" fill="#252b38"/><path d="M88 37 L67 56 L55 71" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M86 39 L68 56" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M55 71 L72 83 L68 99 M55 71 L37 86 L27 98 M69 51 L108 39 L143 39" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
-    muscle = gluteGlow + legGlow + shoulderGlow; return "Empuje inclinado · fuerza desde las piernas";
-  };
-  keyFigures.loaded_drag = function() {
-    body = '<circle cx="54" cy="30" r="7" fill="' + skin + '"/><path d="M49 27 Q50 19 58 23 L61 30Z" fill="#252b38"/><path d="M57 38 L75 62 L104 67" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M59 40 L78 62" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M103 67 L113 84 L124 98 M103 67 L87 84 L79 98 M71 48 L58 63 L45 70" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M71 48 L56 58 L45 64;M71 48 L63 61 L57 69;M71 48 L56 58 L45 64" dur="2s" repeatCount="indefinite"/></path><path d="M45 70 L30 83" stroke="#fbbf24" stroke-width="3" stroke-dasharray="3 2"/>';
-    muscle = backGlow + armGlow; return "Arrastre · tracción con el tronco estable";
-  };
-  keyFigures.wall_slide = keyFigures.wall_slide || keyFigures.lateral_raise;
-  keyFigures.cuff = keyFigures.cuff || keyFigures.lateral_raise;
-  keyFigures.pullover = keyFigures.pullover || keyFigures.pulldown;
-  keyFigures.leg_press = keyFigures.leg_press || keyFigures.leg_machine;
-  keyFigures.mountain_climber = keyFigures.mountain_climber || keyFigures.plank;
-  keyFigures.crawl = keyFigures.crawl || keyFigures.bird_dog;
-  keyFigures.burpee = keyFigures.burpee || keyFigures.pushup;
-  keyFigures.boxing = keyFigures.boxing || keyFigures.carry;
-  keyFigures.jumping_jack = keyFigures.jumping_jack || keyFigures.lateral_raise;
-  keyFigures.high_knee = keyFigures.high_knee || keyFigures.lunge;
-  keyFigures.skater = keyFigures.skater || keyFigures.lunge;
-  keyFigures.snatch = keyFigures.snatch || keyFigures.overhead_press;
-  keyFigures.floor_transition = keyFigures.floor_transition || keyFigures.squat;
-  keyFigures.wall_drive = keyFigures.wall_drive || keyFigures.pushup;
-  keyFigures.loaded_drag = keyFigures.loaded_drag || keyFigures.row;
-  var figureBuilder = keyFigures[key];
-  if (!figureBuilder) figureBuilder = keyFigures.carry;
-  var movementTitle = figureBuilder();
-  if (key === "pallof") {
-    gear = '<rect x="12" y="42" width="5" height="22" rx="2" fill="#64748b"/><path d="M17 51 L59 51" stroke="#fbbf24" stroke-width="2" stroke-dasharray="4 3"/>';
-    body = front + '<path d="M64 37 L53 48 L37 50 M104 37 L94 48 L80 50" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M64 37 L58 49 L55 52 M104 37 L94 48 L80 50;M64 37 L53 48 L37 50 M104 37 L94 48 L80 50;M64 37 L58 49 L55 52 M104 37 L94 48 L80 50" dur="2s" repeatCount="indefinite"/></path><circle cx="37" cy="50" r="3" fill="#fbbf24"/>';
-    muscle = absGlow;
-    movementTitle = "Press Pallof · resistencia a la rotación";
   }
-  if (key === "hinge") body = body + gluteGlow + legGlow;
-  if (key === "squat" || key === "lunge") body = body + legGlow + gluteGlow;
-  if (key === "row" || key === "pulldown") muscle = muscle + backGlow + shoulderGlow;
-  if (key === "chest_press" || key === "pushup") muscle = muscle + chestGlow + shoulderGlow;
-  if (key === "overhead_press" || key === "lateral_raise" || key === "biceps" || key === "triceps") muscle = muscle + shoulderGlow + armGlow;
-  if (key === "plank" || key === "deadbug" || key === "bird_dog" || key === "vacuum" || key === "pallof") muscle = muscle + absGlow;
-  if (key === "bridge") muscle = muscle + gluteGlow;
-  if (key === "leg_machine") muscle = muscle + legGlow;
-  var svg = '<defs>' +
-    '<linearGradient id="' + uid + 'skin" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff7ed"/><stop offset=".28" stop-color="#dbe4ef"/><stop offset=".62" stop-color="#8795a7"/><stop offset="1" stop-color="#f8fafc"/></linearGradient>' +
-    '<linearGradient id="' + uid + 'top" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#64748b"/><stop offset=".45" stop-color="#273449"/><stop offset="1" stop-color="#111827"/></linearGradient>' +
-    '<linearGradient id="' + uid + 'shorts" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#475569"/><stop offset=".55" stop-color="#1e293b"/><stop offset="1" stop-color="#0f172a"/></linearGradient>' +
-    '<radialGradient id="' + uid + 'active"><stop stop-color="#fb7185"/><stop offset=".65" stop-color="#ef4444"/><stop offset="1" stop-color="#991b1b"/></radialGradient>' +
-    '<filter id="' + uid + 'shadow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="3"/></filter></defs>' +
-    '<rect x="1" y="1" width="166" height="110" rx="10" fill="#0f172a"/>' +
-    '<ellipse cx="84" cy="102" rx="48" ry="4" fill="#020617" opacity=".65" filter="url(#' + uid + 'shadow)"/>' +
-    floor + gear + body + muscle +
-    '<path d="M16 19 L24 19 M20 15 L20 23" stroke="#f8fafc" stroke-opacity=".4" stroke-width="1"/>';
-  var muscleText = d.muscles;
-  if (tag && /espalda|dorsal|romboide|trapecio/.test(tag)) muscleText = "Dorsal ancho, trapecio y musculatura escapular.";
-  else if (tag && /hombro|deltoide/.test(tag)) muscleText = "Deltoides y estabilizadores del hombro.";
-  else if (tag && /pecho|pectoral/.test(tag)) muscleText = "Pectoral mayor, tríceps y deltoides anterior.";
-  else if (tag && /biceps/.test(tag)) muscleText = "Bíceps braquial y flexores del antebrazo.";
-  else if (tag && /triceps/.test(tag)) muscleText = "Tríceps braquial.";
-  else if (tag && /pierna|cuadriceps|gluteo|femoral|gemelo/.test(tag)) muscleText = "Glúteos, cuádriceps e isquiotibiales según el movimiento.";
-  else if (tag && /core|abdomen|oblicuo/.test(tag)) muscleText = "Transverso abdominal, recto y oblicuos.";
-  return '' +
-    '<div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;width:100%;">' +
-      '<svg width="176" height="118" viewBox="0 0 168 112" role="img" aria-label="Ilustración de ejercicio: ' + escapeAttr(movementTitle) + '" xmlns="http://www.w3.org/2000/svg" style="flex:0 0 176px;background:#0f172a;border:1px solid rgba(148,163,184,.3);border-radius:11px;">' + svg + '</svg>' +
-      '<div style="font-size:.72rem;color:var(--text-muted);line-height:1.32;flex:1;min-width:170px;">' +
-        '<b style="display:block;color:' + d.accent + ';margin-bottom:3px;">' + escapeAttr(movementTitle) + '</b>' +
-        '<div><b style="color:var(--text-main);">Músculos:</b> ' + escapeAttr(muscleText) + '</div>' +
-        '<div style="margin-top:3px;"><b style="color:var(--text-main);">Cómo hacerlo:</b> ' + escapeAttr(d.cue) + '</div>' +
-        '<div style="font-size:.63rem;margin-top:3px;opacity:.8;">Figura femenina ilustrada; la zona activa aparece resaltada.</div>' +
-      '</div>' +
-    '</div>';
-}
 
+  var searchUrl = "https://www.youtube.com/results?search_query=" +
+    encodeURIComponent(exerciseTitle + " demostración técnica ejercicio");
+  var mediaHtml = "";
+  var videoDescription = "";
+
+  if (selectedVideo) {
+    var watchUrl = "https://www.youtube.com/watch?v=" + selectedVideo.id;
+    var thumbnailUrl = "https://img.youtube.com/vi/" + selectedVideo.id + "/hqdefault.jpg";
+    var localFile = typeof window !== "undefined" &&
+      window.location && window.location.protocol === "file:";
+
+    if (localFile) {
+      mediaHtml = '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Abrir vídeo de ' + safeTitle + ' en YouTube" style="display:flex;position:relative;width:176px;height:118px;align-items:center;justify-content:center;overflow:hidden;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:#0f172a;text-decoration:none;">' +
+        '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;opacity:.78;">' +
+        '<span style="position:absolute;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Abrir vídeo</span></a>';
+    } else {
+      mediaHtml = '<details style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
+        '<summary aria-label="Cargar vídeo de ' + safeTitle + '" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;list-style:none;">' +
+        '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.78;">' +
+        '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Ver vídeo</span></summary>' +
+        '<iframe src="https://www.youtube-nocookie.com/embed/' + selectedVideo.id + '?rel=0" title="Demostración: ' + safeTitle + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="display:block;width:100%;aspect-ratio:16/9;border:0;"></iframe>' +
+        '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:.4rem .55rem;color:#f8fafc;font-size:.72rem;text-align:center;">Abrir en YouTube</a></details>';
+    }
+    videoDescription = 'Vídeo elegido: ' + escapeAttr(selectedVideo.label) + '.';
+  } else {
+    mediaHtml = '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" aria-label="Buscar una demostración de ' + safeTitle + ' en YouTube" style="display:flex;flex-direction:column;gap:.45rem;width:176px;height:118px;box-sizing:border-box;align-items:center;justify-content:center;text-align:center;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:linear-gradient(145deg,#17233a,#0f172a);color:#f8fafc;text-decoration:none;padding:.6rem;">' +
+      '<span aria-hidden="true" style="font-size:1.55rem;line-height:1;color:#fb7185;">▶</span><strong style="font-size:.77rem;">Buscar demostración</strong><small style="font-size:.64rem;line-height:1.25;color:#cbd5e1;">Vídeo pendiente de seleccionar para este ejercicio</small></a>';
+    videoDescription = "Busca vídeos usando el nombre exacto de este ejercicio.";
+  }
+
+  return '<div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;width:100%;">' +
+    '<div style="flex:0 0 176px;">' + mediaHtml + '</div>' +
+    '<div style="font-size:.76rem;color:var(--text-muted);line-height:1.4;flex:1;min-width:170px;">' +
+    '<b style="display:block;color:#fb7185;margin-bottom:4px;">Demostración en vídeo</b>' +
+    '<div style="color:var(--text-main);font-weight:600;">' + safeTitle + '</div>' +
+    '<div style="margin-top:5px;font-size:.68rem;opacity:.86;">' + videoDescription + '</div>' +
+    (selectedVideo ? '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:5px;color:#cbd5e1;font-size:.68rem;">Buscar otra demostración</a>' : '') +
+    '</div></div>';
+}
 var MOTIVATIONAL_PIN_THEMES = {
   yo: [
     { title: "Chispa encendida", desc: "Hoy cuentas y sumas. Cada serie en casa construye tu versión más fuerte." },
@@ -3087,7 +2792,7 @@ function renderClaraWorkoutModule(container) {
     var ex = generatedExercises[j];
     var isDone = !!checkedExercises[ex.id];
     var savedW = workoutUserWeights[ex.id] || ex.defaultWeight || "";
-    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other", ex.name, ex.tag, ex.desc);
+    var svgAnim = getExerciseVideoHTML(ex.exType || "other", ex.name, ex.tag, ex.desc);
 
     html += '<div class="exercise-card" style="' + (isDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
@@ -3192,7 +2897,7 @@ function renderGenesysWorkoutModule(container) {
     var ex = generatedExercises[j];
     var isDone = !!checkedExercises[ex.id];
     var savedW = workoutUserWeights[ex.id] || ex.defaultWeight || "";
-    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other", ex.name, ex.tag, ex.desc);
+    var svgAnim = getExerciseVideoHTML(ex.exType || "other", ex.name, ex.tag, ex.desc);
 
     html += '<div class="exercise-card" style="' + (isDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
