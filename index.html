@@ -424,6 +424,8 @@
       : null;
     var currentAuthUser = null;
     var authenticatedAppUserId = null;
+    var authenticatedProfileKey = null;
+    var authInitializationInProgress = null;
 
     function escapeAttr(str) {
       if (str === null || str === undefined) return "";
@@ -441,6 +443,21 @@
 
     var HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 
+    // Puente seguro para los módulos externos: expone únicamente el contexto
+    // de la sesión Supabase activa; no usa el perfil guardado en localStorage
+    // como identidad de autorización.
+    window.supabaseClient = supabaseClient;
+    window.HOUSEHOLD_ID = HOUSEHOLD_ID;
+    window.getAuthenticatedAppContext = function() {
+      var authUser = currentAuthUser || null;
+      return {
+        supabaseClient: supabaseClient,
+        userId: authenticatedAppUserId || (authUser && authUser.id) || null,
+        profileKey: authUser ? authenticatedProfileKey : null,
+        householdId: HOUSEHOLD_ID
+      };
+    };
+
     var STORAGE_KEY_SHIFTS_ANNUAL = "fpc_shifts_annual_2026_v1";
     var STORAGE_KEY_SHIFT_MSG = "fpc_shifts_status_msg_v3";
     var STORAGE_KEY_WORKOUT_PROFILES = "fpc_workout_profiles_2026_v1";
@@ -450,7 +467,7 @@
     var STORAGE_KEY_INVENTORY = "fpc_inventory_v1";
     var STORAGE_KEY_SHOPPING = "fpc_shopping_v1";
     var STORAGE_KEY_ECONOMY = "fpc_economy_v3";
-    var STORAGE_KEY_ACTIVE_VIEW = "fpc_active_view_v1";
+    var STORAGE_KEY_ACTIVE_VIEW = "fpc_active_view_v2";
     var STORAGE_KEY_CURRENT_USER = "fpc_current_user_v1";
     var STORAGE_KEY_MASCOTA = "fpc_mascota_v1";
     var STORAGE_KEY_HOBBIES = "fpc_hobbies_v1";
@@ -489,6 +506,8 @@
     }
 
     var currentUser = loadSavedUser();
+    window.currentUser = currentUser;
+    window.currentAppSectionName = null;
     var currentPhotoBase64 = null;
     var currentWorkoutLocation = 'gym';
     var currentSelectedZoneIdx = 0;
@@ -496,16 +515,46 @@
     var shiftStatusMessage = localStorage.getItem(STORAGE_KEY_SHIFT_MSG) || "Cuadrante anual activo.";
     var muroPostsCache = [];
 
+    function getActiveViewStorageKey() {
+      var profileKey = currentUser === 'clara' ? 'clara' : 'yo';
+      return STORAGE_KEY_ACTIVE_VIEW + '_' + profileKey;
+    }
+
     function saveActiveView(viewState) {
       try {
-        localStorage.setItem(STORAGE_KEY_ACTIVE_VIEW, JSON.stringify(viewState));
+        localStorage.setItem(getActiveViewStorageKey(), JSON.stringify(viewState));
       } catch (e) {}
     }
 
     function loadActiveView() {
+      var scopedKey = getActiveViewStorageKey();
       try {
-        var raw = localStorage.getItem(STORAGE_KEY_ACTIVE_VIEW);
-        if (raw) return JSON.parse(raw);
+        var raw = localStorage.getItem(scopedKey);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && (
+            (parsed.mode === 'section' && typeof parsed.sectionName === 'string') ||
+            (parsed.mode === 'tab' && ['muro', 'progresos', 'compra'].indexOf(parsed.tabId) !== -1)
+          )) return parsed;
+        }
+
+        // Migramos la vista anterior solo cuando pertenece inequívocamente
+        // al perfil actual. Las secciones comunes nunca se heredan.
+        var legacyRaw = localStorage.getItem('fpc_active_view_v1');
+        if (legacyRaw) {
+          var legacy = JSON.parse(legacyRaw);
+          var legacyOwner = null;
+          if (legacy && legacy.mode === 'section') {
+            if (['Turnos', 'Biblioteca Mágica'].indexOf(legacy.sectionName) !== -1) legacyOwner = 'clara';
+            if (['Oposición', 'Hobbies', 'Mascota'].indexOf(legacy.sectionName) !== -1) legacyOwner = 'yo';
+          } else if (legacy && legacy.mode === 'tab' && ['muro', 'progresos', 'compra'].indexOf(legacy.tabId) !== -1) {
+            legacyOwner = currentUser === 'clara' ? 'clara' : 'yo';
+          }
+          if (legacyOwner === (currentUser === 'clara' ? 'clara' : 'yo')) {
+            localStorage.setItem(scopedKey, JSON.stringify(legacy));
+            return legacy;
+          }
+        }
       } catch (e) {}
       return { mode: 'tab', tabId: 'muro', title: 'Familia Puglia Centeno' };
     }
@@ -743,16 +792,34 @@
       }
     }
 
+    function getAnnualShiftsStorageKey() {
+      return authenticatedAppUserId ? STORAGE_KEY_SHIFTS_ANNUAL + '_' + authenticatedAppUserId : null;
+    }
+
     function loadAnnualShifts() {
       var store = {};
       try {
-        var raw = localStorage.getItem(STORAGE_KEY_SHIFTS_ANNUAL);
+        var cacheKey = getAnnualShiftsStorageKey();
+        var raw = cacheKey ? localStorage.getItem(cacheKey) : null;
+        // La antigua clave global solo puede migrarse a la cuenta de Clara,
+        // porque el cuadrante es una sección exclusiva de su perfil.
+        if (!raw && cacheKey && currentUser === 'clara') {
+          raw = localStorage.getItem(STORAGE_KEY_SHIFTS_ANNUAL);
+          if (raw) {
+            localStorage.setItem(cacheKey, raw);
+            localStorage.removeItem(STORAGE_KEY_SHIFTS_ANNUAL);
+          }
+        }
         if (raw) {
           var parsed = JSON.parse(raw);
           if (parsed && typeof parsed === 'object') {
             for (var yr in parsed) {
               store[yr] = parsed[yr];
-              ensureYearMonths(store, yr);
+              if (typeof fpcEnsureYearMonthsPreservingData === 'function') {
+                fpcEnsureYearMonthsPreservingData(store, yr);
+              } else {
+                ensureYearMonths(store, yr);
+              }
             }
           }
         }
@@ -760,21 +827,27 @@
 
       ensureYearMonths(store, ACTIVE_YEAR);
 
-      if (supabaseClient) {
+      if (supabaseClient && authenticatedAppUserId) {
         supabaseClient
           .from('app_records')
           .select('data')
           .eq('household_id', HOUSEHOLD_ID)
           .eq('record_type', 'shifts_annual')
+          .eq('scope', 'personal')
+          .eq('user_id', authenticatedAppUserId)
           .order('updated_at', { ascending: false })
           .limit(1)
           .then(function(res) {
             var row = (res.data && res.data.length > 0) ? res.data[0] : null;
             if (row && row.data) {
               shiftsByYear = row.data;
-              ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
+              if (typeof fpcEnsureYearMonthsPreservingData === 'function') {
+                fpcEnsureYearMonthsPreservingData(shiftsByYear, ACTIVE_YEAR);
+              } else {
+                ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
+              }
               try {
-                localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+                localStorage.setItem(getAnnualShiftsStorageKey(), JSON.stringify(shiftsByYear));
               } catch(e) {}
               refreshUserSummaryCards();
               var sec = document.getElementById('seccion-dinamica');
@@ -796,12 +869,13 @@
 
     function saveShiftsState() {
       try {
-        localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
+        var shiftsCacheKey = getAnnualShiftsStorageKey();
+        if (shiftsCacheKey) localStorage.setItem(shiftsCacheKey, JSON.stringify(shiftsByYear));
       } catch (e) {}
 
       refreshUserSummaryCards();
 
-      if (!supabaseClient) return;
+      if (!supabaseClient || !authenticatedAppUserId) return;
 
       var nowIso = new Date().toISOString();
 
@@ -810,6 +884,8 @@
         .select('id')
         .eq('household_id', HOUSEHOLD_ID)
         .eq('record_type', 'shifts_annual')
+        .eq('scope', 'personal')
+        .eq('user_id', authenticatedAppUserId)
         .order('updated_at', { ascending: false })
         .limit(1)
         .then(function(existingRes) {
@@ -821,14 +897,16 @@
           var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
 
           if (existingRow && existingRow.id) {
-            return supabaseClient
-              .from('app_records')
+            return supabaseClient              .from('app_records')
               .update({
                 data: shiftsByYear,
-                scope: 'shared',
+                scope: 'personal',
+                user_id: authenticatedAppUserId,
                 updated_at: nowIso
               })
               .eq('id', existingRow.id)
+              .eq('scope', 'personal')
+              .eq('user_id', authenticatedAppUserId)
               .then(function(updRes) {
                 if (updRes.error) {
                   console.warn('No se pudo actualizar en Supabase:', updRes.error.message);
@@ -840,8 +918,9 @@
             .from('app_records')
             .insert({
               household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
               record_type: 'shifts_annual',
-              scope: 'shared',
+              scope: 'personal',
               data: shiftsByYear,
               updated_at: nowIso
             })
@@ -941,8 +1020,8 @@
 
     function getDefaultProfiles() {
       return {
-        yo: { diagnosis: "3 Hernias Discales Lumbares", weight: "62", height: "164", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla" },
-        clara: { diagnosis: "1 Disco Extruido (Soporte 12kg cinto)", weight: "64", height: "170", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla, Gym Trabajo (Poleas, Máquinas, Cinta)" }
+        yo: { diagnosis: "", weight: "", height: "", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla" },
+        clara: { diagnosis: "", weight: "", height: "", equipment: "Mancuernas ajustables, Rodillo bici, Barra con straps, Esterilla, Gimnasio (poleas, máquinas y cinta)" }
       };
     }
 
@@ -1183,6 +1262,10 @@
       return false;
     }
 
+    window.getCurrentAppSectionName = function() {
+      return window.currentAppSectionName || null;
+    };
+
     function toggleMenu() {
       var sidebar = document.getElementById('sidebar');
       var overlay = document.getElementById('overlay');
@@ -1205,7 +1288,9 @@
       // La identidad ya no se elige desde el menú: procede de la sesión autenticada.
       if (currentAuthUser && user !== currentUser) return;
       currentUser = user;
+      window.currentUser = currentUser;
       saveCurrentUser(currentUser);
+      if (typeof resetCurrentRoutineChecks === 'function') resetCurrentRoutineChecks();
       applyUserLabels();
       refreshUserSummaryCards();
       renderMenu();
@@ -1250,6 +1335,7 @@
 
     function openSection(name, shouldSave) {
       if (shouldSave === undefined) shouldSave = true;
+      window.currentAppSectionName = name;
       var sidebar = document.getElementById('sidebar');
       if (sidebar && sidebar.classList.contains('open')) toggleMenu();
 
@@ -1710,8 +1796,7 @@
     function toggleShopItem(id) {
       for (var i = 0; i < shoppingList.length; i++) {
         if (shoppingList[i].id === id) {
-          shoppingList[i].bought = !shoppingList[i].bought;
-          break;
+          shoppingList[i].bought = !shoppingList[i].bought;          break;
         }
       }
       saveShoppingList();
@@ -1754,6 +1839,7 @@
 
     function switchMainTab(tabId, title, btn, shouldSave) {
       if (shouldSave === undefined) shouldSave = true;
+      window.currentAppSectionName = null;
       hideAllTabs();
       var targetTab = document.getElementById('tab-' + tabId);
       if (targetTab) targetTab.classList.add('show');
@@ -1842,6 +1928,13 @@
       }
     }
 
+    function getSafeMuroImageHtml(imageValue) {
+      var src = (typeof imageValue === "string") ? imageValue : "";
+      // Solo se permiten imágenes PNG/JPEG/WebP locales en base64, no URLs ni SVG.
+      if (!src || src.length > 7000000 || !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/i.test(src)) return "";
+      return '<img src="' + escapeAttr(src) + '" loading="lazy" referrerpolicy="no-referrer" style="width:100%; max-height:250px; object-fit:cover; border-radius:var(--card-radius); margin-bottom:0.75rem;" alt="Foto del muro">';
+    }
+
     function renderMuroFeed() {
       var feed = document.getElementById("feed-list");
       if (!feed) return;
@@ -1864,11 +1957,13 @@
       var html = "";
       for (var i = 0; i < muroPostsCache.length; i++) {
         var p = muroPostsCache[i];
-        var author = p.author || "Alejandra";
-        var initial = author.charAt(0).toUpperCase() || "A";
+        var author = (typeof p.author === "string" && p.author.trim()) ? p.author.trim().slice(0, 80) : "Familia";
+        var initial = author.charAt(0).toUpperCase() || "F";
         var timeLabel = formatPostTimeLabel(p.createdAt);
-        var imgHTML = p.image
-          ? '<img src="' + p.image + '" style="width:100%; max-height:250px; object-fit:cover; border-radius:var(--card-radius); margin-bottom:0.75rem;" alt="Foto del muro">'
+        var imgHTML = getSafeMuroImageHtml(p.image);
+        var safePostId = String(p.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 100);
+        var deleteButtonHTML = safePostId
+          ? '<button type="button" class="inv-btn-mini" title="Borrar nota" onclick="deleteMuroPost(\'' + safePostId + '\')">🗑️</button>'
           : "";
 
         html +=
@@ -1881,7 +1976,7 @@
                   '<div class="post-time">' + escapeAttr(timeLabel) + '</div>' +
                 '</div>' +
               '</div>' +
-              '<button type="button" class="inv-btn-mini" title="Borrar nota" onclick="deleteMuroPost(\'' + escapeAttr(p.id) + '\')">🗑️</button>' +
+              deleteButtonHTML +
             '</div>' +
             (p.text ? '<div class="post-content">' + escapeAttr(p.text) + '</div>' : '') +
             imgHTML +
@@ -1893,7 +1988,7 @@
 
     function syncMuroPostsToCloud() {
       saveMuroPostsLocal(muroPostsCache);
-      if (!supabaseClient) {
+      if (!supabaseClient || !authenticatedAppUserId) {
         setMuroSyncStatus("Guardado en este dispositivo.", false);
         return;
       }
@@ -1922,6 +2017,7 @@
               .update({
                 data: muroPostsCache,
                 scope: "shared",
+                user_id: authenticatedAppUserId,
                 updated_at: nowIso
               })
               .eq("id", existingRow.id)
@@ -1938,6 +2034,7 @@
             .from("app_records")
             .insert({
               household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
               record_type: "muro_posts",
               scope: "shared",
               data: muroPostsCache,
@@ -1961,7 +2058,10 @@
       muroPostsCache = localPosts;
       renderMuroFeed();
 
-      if (!supabaseClient) return;
+      if (!supabaseClient || !authenticatedAppUserId) {
+        setMuroSyncStatus("Muro local · Inicia sesión para sincronizar.", false);
+        return;
+      }
 
       supabaseClient
         .from("app_records")
@@ -2006,8 +2106,16 @@
     }
 
     function previewPhoto(event) {
-      var file = event.target.files[0];
+      var file = event && event.target && event.target.files ? event.target.files[0] : null;
       if (file) {
+        if (!/^image\/(png|jpeg|webp)$/i.test(file.type || "") || file.size > 5 * 1024 * 1024) {
+          currentPhotoBase64 = null;
+          event.target.value = "";
+          setMuroSyncStatus("Usa una imagen PNG, JPG o WebP de máximo 5 MB.", true);
+          var rejectedPreview = document.getElementById('preview-img');
+          if (rejectedPreview) rejectedPreview.style.display = 'none';
+          return;
+        }
         var reader = new FileReader();
         reader.onload = function(e) {
           currentPhotoBase64 = e.target.result;
@@ -2021,8 +2129,12 @@
 
     function addPost(e) {
       e.preventDefault();
+      if (!authenticatedAppUserId || !currentAuthUser) {
+        setMuroSyncStatus("Inicia sesión antes de publicar en el muro.", true);
+        return;
+      }
       var input = document.getElementById('post-text');
-      var val = input.value.trim();
+      var val = input ? input.value.trim().slice(0, 2000) : "";
       if (!val && !currentPhotoBase64) return;
 
       var newPost = {
@@ -2054,10 +2166,19 @@
       el.style.color = isError ? '#fca5a5' : '#86efac';
     }
 
-    function getProfileKeyFromEmail(email) {
-      var normalized = String(email || '').trim().toLowerCase();
-      if (normalized === 'genesys499@gmail.com') return 'yo';
-      if (normalized === 'rubiclara@hotmail.es') return 'clara';
+    async function getProfileKeyForAuthenticatedUser(user) {
+      if (!user || !user.id || !supabaseClient) return null;
+      var membershipResult = await supabaseClient
+        .from('household_members')
+        .select('role')
+        .eq('household_id', HOUSEHOLD_ID)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (membershipResult.error) throw membershipResult.error;
+      if (!membershipResult.data) return null;
+      // En este hogar, el owner corresponde a Genesys y el member a Clara.
+      if (membershipResult.data.role === 'owner') return 'yo';
+      if (membershipResult.data.role === 'member') return 'clara';
       return null;
     }
 
@@ -2070,40 +2191,57 @@
       if (message) setAuthStatus(message, !!isError);
     }
 
-    function initializeAuthenticatedApp(user) {
+    async function initializeAuthenticatedApp(user) {
       if (!user || !user.id) return;
-      var profileKey = getProfileKeyFromEmail(user.email);
-      if (!profileKey) {
-        if (supabaseClient) supabaseClient.auth.signOut();
-        showAuthGate('Esta cuenta no está autorizada para este hogar.', true);
-        return;
-      }
       if (authenticatedAppUserId === user.id) return;
+      if (authInitializationInProgress === user.id) return;
+      authInitializationInProgress = user.id;
 
-      currentAuthUser = user;
-      authenticatedAppUserId = user.id;
-      currentUser = profileKey;
-      saveCurrentUser(currentUser);
+      try {
+        var profileKey = await getProfileKeyForAuthenticatedUser(user);
+        if (!profileKey) {
+          if (supabaseClient) await supabaseClient.auth.signOut();
+          showAuthGate('Esta cuenta no está autorizada para este hogar.', true);
+          return;
+        }
 
-      var gate = document.getElementById('auth-screen');
-      var logout = document.getElementById('auth-logout');
-      if (gate) gate.style.display = 'none';
-      if (logout) logout.style.display = 'inline-block';
-      document.body.classList.add('authenticated');
+        currentAuthUser = user;
+        authenticatedProfileKey = profileKey;
+        authenticatedAppUserId = user.id;
+        window.currentAuthUser = user;
+        window.authenticatedAppUserId = user.id;
+        currentUser = profileKey;
+        window.currentUser = currentUser;
+        window.currentAppSectionName = null;
+        saveCurrentUser(currentUser);
+        if (typeof resetCurrentRoutineChecks === 'function') resetCurrentRoutineChecks();
 
-      // El chat usa las mismas identidades autenticadas que el resto de la app.
-      if (typeof chatViewState !== 'undefined') {
-        chatViewState.user = currentUser === 'clara' ? 'clara' : 'alejandra';
+        var gate = document.getElementById('auth-screen');
+        var logout = document.getElementById('auth-logout');
+        if (gate) gate.style.display = 'none';
+        if (logout) logout.style.display = 'inline-block';
+        if (typeof loadWorkoutPrivateRecordsForAuthenticatedUser === 'function') {
+          await loadWorkoutPrivateRecordsForAuthenticatedUser();
+        }
+        document.body.classList.add('authenticated');
+
+        if (typeof chatViewState !== 'undefined') {
+          chatViewState.user = currentUser === 'clara' ? 'clara' : 'genesys';
+        }
+
+        applyUserLabels();
+        renderMenu();
+        shiftsByYear = loadAnnualShifts();
+        refreshUserSummaryCards();
+        loadMuroPostsFromCloud();
+        restoreSavedView();
+      } catch (err) {
+        console.error('No se pudo validar la pertenencia al hogar:', err);
+        if (supabaseClient) await supabaseClient.auth.signOut();
+        showAuthGate('No se pudo validar tu perfil. Vuelve a iniciar sesión.', true);
+      } finally {
+        if (authInitializationInProgress === user.id) authInitializationInProgress = null;
       }
-
-      applyUserLabels();
-      renderMenu();
-
-      // Recupera turnos después de autenticar, nunca antes.
-      shiftsByYear = loadAnnualShifts();
-      refreshUserSummaryCards();
-      loadMuroPostsFromCloud();
-      restoreSavedView();
     }
 
     async function handleAppLogin(event) {
@@ -2139,6 +2277,11 @@
       }
       currentAuthUser = null;
       authenticatedAppUserId = null;
+      authenticatedProfileKey = null;
+      window.currentAuthUser = null;
+      window.authenticatedAppUserId = null;
+      window.currentAppSectionName = null;
+      if (typeof clearWorkoutPrivateDataForLogout === 'function') clearWorkoutPrivateDataForLogout();
       showAuthGate('Has cerrado sesión correctamente.', false);
       var password = document.getElementById('auth-password');
       if (password) password.value = '';
@@ -2152,10 +2295,15 @@
 
       supabaseClient.auth.onAuthStateChange(function(event, session) {
         if (session && session.user) {
-          initializeAuthenticatedApp(session.user);
+          setTimeout(function() { initializeAuthenticatedApp(session.user); }, 0);
         } else if (event === 'SIGNED_OUT') {
           currentAuthUser = null;
           authenticatedAppUserId = null;
+          authenticatedProfileKey = null;
+          window.currentAuthUser = null;
+          window.authenticatedAppUserId = null;
+          window.currentAppSectionName = null;
+          if (typeof clearWorkoutPrivateDataForLogout === 'function') clearWorkoutPrivateDataForLogout();
           showAuthGate('', false);
         }
       });
