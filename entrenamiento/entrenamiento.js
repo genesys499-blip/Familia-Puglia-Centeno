@@ -23,11 +23,19 @@ var STORAGE_KEY_WORKOUT_PROGRESS_LOADS = "fpc_workout_progress_loads_v1";
 var STORAGE_KEY_WORKOUT_STREAK_TRACKER = "fpc_workout_streak_tracker_v2";
 var STORAGE_KEY_NUTRITION_LOG = "fpc_workout_nutrition_log_v1";
 var STORAGE_KEY_BODY_PROFILE_LOG = "fpc_workout_body_profile_v1";
+var STORAGE_KEY_WORKOUT_SUBTAB = "fpc_workout_active_subtab_v1";
 
 var PINS_TOTAL_COUNT = 300;
 var ROUTINES_PER_GROUP_COUNT = 30;
 var WEEKLY_GOAL_SESSIONS = 3;
-var currentWorkoutSubTab = "rutina"; // "rutina" | "nutricion" | "duelo"
+function loadWorkoutSubTab() {
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY_WORKOUT_SUBTAB);
+    if (saved === "rutina" || saved === "nutricion" || saved === "duelo") return saved;
+  } catch (e) {}
+  return "rutina";
+}
+var currentWorkoutSubTab = loadWorkoutSubTab(); // "rutina" | "nutricion" | "duelo"
 var activeMealSlotFilter = "desayuno";
 var isSyncingWorkoutDuel = false;
 var isSyncingWorkoutPins = false;
@@ -117,7 +125,7 @@ function mergeDuelStates(stateA, stateB) {
   for (var h = 0; h < rawList.length; h++) {
     var item = rawList[h];
     if (!item) continue;
-    var sig = (item.who || "") + "|" + (item.action || "") + "|" + (item.pts || 0) + "|" + (item.date || "");
+    var sig = item.id || ((item.who || "") + "|" + (item.action || "") + "|" + (item.pts || 0) + "|" + (item.date || ""));
     if (!seenHist[sig]) {
       seenHist[sig] = true;
       combinedHist.push(item);
@@ -303,38 +311,56 @@ function loadClaraRoutineVariant() {
   return 1;
 }
 
-function syncWorkoutDuelFromCloud(forceRender) {
-  if (!window.supabaseClient) return;
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
+function getWorkoutReadContext() {
+  try { return getWorkoutAuthenticatedContext(); } catch (e) { return null; }
+}
 
-  window.supabaseClient
+function isWorkoutSectionCurrentlyOpen() {
+  if (typeof window !== "undefined" && typeof window.getCurrentAppSectionName === "function") {
+    return window.getCurrentAppSectionName() === "Entrenamiento";
+  }
+  if (typeof window !== "undefined" && window.currentAppSectionName !== undefined) {
+    return window.currentAppSectionName === "Entrenamiento";
+  }
+  var sectionTab = document.getElementById("tab-seccion");
+  var sectionTitle = document.getElementById("seccion-titulo");
+  return !!(sectionTab && sectionTab.classList.contains("show") && sectionTitle &&
+    /^Entrenamiento(?:\s|\()/i.test(sectionTitle.textContent || ""));
+}
+
+function renderWorkoutSubmodulesIfActive() {
+  if (!isWorkoutSectionCurrentlyOpen()) return;
+  var sectionTab = document.getElementById("tab-seccion");
+  var host = document.getElementById("seccion-dinamica");
+  if (!sectionTab || !sectionTab.classList.contains("show") || !host) return;
+  renderWorkoutSubmodules(host);
+}
+
+function syncWorkoutDuelFromCloud(forceRender) {
+  var auth = getWorkoutReadContext();
+  if (!auth) return;
+  var houseId = auth.householdId;
+
+  auth.client
     .from('app_records')
     .select('data, updated_at')
     .eq('household_id', houseId)
     .eq('record_type', 'workout_duel')
+    .eq('scope', 'shared')
     .order('updated_at', { ascending: false })
-    .limit(5)
+    .limit(1)
     .then(function(res) {
       if (res.error || !Array.isArray(res.data) || res.data.length === 0) return;
 
-      var cloudCombined = normalizeDuelState(null);
-      for (var i = 0; i < res.data.length; i++) {
-        var rowData = res.data[i] ? res.data[i].data : null;
-        if (rowData) {
-          cloudCombined = mergeDuelStates(cloudCombined, rowData);
-        }
-      }
-
-      workoutDuelState = mergeDuelStates(workoutDuelState, cloudCombined);
+      // La fila más reciente es la versión canónica. No combinar filas antiguas:
+      // eso recuperaba puntos e historiales que el usuario ya había corregido.
+      workoutDuelState = normalizeDuelState(res.data[0] && res.data[0].data ? res.data[0].data : null);
       try {
         localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState));
       } catch (e) {}
 
       if (forceRender) {
-        var sec = document.getElementById('seccion-dinamica');
-        if (sec && sec.offsetParent !== null) {
-          renderWorkoutSubmodules(sec);
-        }
+        renderWorkoutSubmodulesIfActive();
       }
     })
     .catch(function(err) {
@@ -343,37 +369,29 @@ function syncWorkoutDuelFromCloud(forceRender) {
 }
 
 function syncWorkoutPinsFromCloud(forceRender) {
-  if (!window.supabaseClient) return;
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
+  var auth = getWorkoutReadContext();
+  if (!auth) return;
+  var houseId = auth.householdId;
 
-  window.supabaseClient
+  auth.client
     .from('app_records')
     .select('data, updated_at')
     .eq('household_id', houseId)
     .eq('record_type', 'workout_pins')
+    .eq('scope', 'shared')
     .order('updated_at', { ascending: false })
-    .limit(5)
+    .limit(1)
     .then(function(res) {
       if (res.error || !Array.isArray(res.data) || res.data.length === 0) return;
 
-      var cloudCombined = normalizePinsState(null);
-      for (var i = 0; i < res.data.length; i++) {
-        var rowData = res.data[i] ? res.data[i].data : null;
-        if (rowData) {
-          cloudCombined = mergePinsStates(cloudCombined, rowData);
-        }
-      }
-
-      toggledPins = mergePinsStates(toggledPins, cloudCombined);
+      // Evita que una copia antigua de la nube vuelva a marcar pines borrados.
+      toggledPins = normalizePinsState(res.data[0] && res.data[0].data ? res.data[0].data : null);
       try {
         localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins));
       } catch (e) {}
 
       if (forceRender) {
-        var sec = document.getElementById('seccion-dinamica');
-        if (sec && sec.offsetParent !== null) {
-          renderWorkoutSubmodules(sec);
-        }
+        renderWorkoutSubmodulesIfActive();
       }
     })
     .catch(function(err) {
@@ -382,37 +400,28 @@ function syncWorkoutPinsFromCloud(forceRender) {
 }
 
 function syncWorkoutStreaksFromCloud(forceRender) {
-  if (!window.supabaseClient) return;
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
+  var auth = getWorkoutReadContext();
+  if (!auth) return;
+  var houseId = auth.householdId;
 
-  window.supabaseClient
+  auth.client
     .from('app_records')
     .select('data, updated_at')
     .eq('household_id', houseId)
     .eq('record_type', 'workout_streaks')
+    .eq('scope', 'shared')
     .order('updated_at', { ascending: false })
-    .limit(5)
+    .limit(1)
     .then(function(res) {
       if (res.error || !Array.isArray(res.data) || res.data.length === 0) return;
 
-      var cloudCombined = normalizeStreakTrackerState(null);
-      for (var i = 0; i < res.data.length; i++) {
-        var rowData = res.data[i] ? res.data[i].data : null;
-        if (rowData) {
-          cloudCombined = mergeStreakTrackerStates(cloudCombined, rowData);
-        }
-      }
-
-      streakTracker = mergeStreakTrackerStates(streakTracker, cloudCombined);
+      streakTracker = normalizeStreakTrackerState(res.data[0] && res.data[0].data ? res.data[0].data : null);
       try {
         localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker));
       } catch (e) {}
 
       if (forceRender) {
-        var sec = document.getElementById('seccion-dinamica');
-        if (sec && sec.offsetParent !== null) {
-          renderWorkoutSubmodules(sec);
-        }
+        renderWorkoutSubmodulesIfActive();
       }
     })
     .catch(function(err) {
@@ -458,7 +467,7 @@ function loadWorkoutProgressLoads() {
   return { yo: [], clara: [] };
 }
 
-var checkedExercises = loadCheckedExercises();
+var checkedExercises = {}; // Las marcas son temporales: una sesión nueva comienza limpia.
 var workoutUserWeights = loadWorkoutUserWeights();
 var toggledPins = loadToggledPins();
 var selectedGroups = loadSelectedGroups();
@@ -476,45 +485,276 @@ function saveWorkoutUserWeights() {
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_WEIGHTS, JSON.stringify(workoutUserWeights)); } catch (e) {}
 }
 
-function saveToggledPins(skipCloudMerge) {
-  toggledPins = normalizePinsState(toggledPins);
-  toggledPins.updatedAt = Date.now();
-  try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
+function getWorkoutAuthenticatedContext() {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext()
+    : null;
+  var client = (bridge && bridge.supabaseClient) || (typeof window !== "undefined" ? window.supabaseClient : null);
+  var userId = (bridge && bridge.userId) || (typeof window !== "undefined" && window.authenticatedAppUserId) ||
+    (typeof window !== "undefined" && window.currentAuthUser && window.currentAuthUser.id) || null;
+  var householdId = (bridge && bridge.householdId) || (typeof window !== "undefined" && window.HOUSEHOLD_ID) || null;
+  var profileKey = (bridge && bridge.profileKey) || (typeof window !== "undefined" && window.currentUser) || null;
 
-  if (!window.supabaseClient || isSyncingWorkoutPins) return;
-  isSyncingWorkoutPins = true;
+  if (!client) throw new Error("No está disponible la conexión con Supabase.");
+  if (!userId) throw new Error("No hay una sesión autenticada de Supabase. Cierra sesión e inicia sesión de nuevo.");
+  if (!householdId) throw new Error("No se ha podido identificar el hogar de la aplicación.");
+  return { client: client, userId: userId, householdId: householdId, profileKey: profileKey };
+}
 
+var workoutPrivateCloudQueues = {};
+
+function readWorkoutPrivateLocalCache(storageKey, userId) {
+  try {
+    var raw = localStorage.getItem(storageKey + "_" + userId);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return null;
+}
+
+function readWorkoutLegacyProfile(storageKey, profileKey) {
+  try {
+    var raw = localStorage.getItem(storageKey);
+    if (!raw) return null;
+    var parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && parsed[profileKey] !== undefined
+      ? parsed[profileKey] : null;
+  } catch (e) { return null; }
+}
+
+function removeWorkoutLegacyProfile(storageKey, profileKey) {
+  try {
+    var raw = localStorage.getItem(storageKey);
+    if (!raw) return;
+    var parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return;
+    delete parsed[profileKey];
+    if (!parsed.yo && !parsed.clara) localStorage.removeItem(storageKey);
+    else localStorage.setItem(storageKey, JSON.stringify(parsed));
+  } catch (e) {}
+}
+
+function normalizePrivateBodyProfile(raw, profileKey) {
+  var result = Object.assign(defaultBodyProfile(profileKey), raw && typeof raw === "object" ? raw : {});
+  if (!Array.isArray(result.weightHistory)) result.weightHistory = [];
+  if (!ACTIVITY_FACTORS[result.activity]) result.activity = "moderado";
+  if (typeof result.autoCalcMaintenance !== "boolean") result.autoCalcMaintenance = true;
+  return result;
+}
+
+function normalizePrivateNutritionLog(raw) {
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
+function persistWorkoutPersonalCloudRecord(recordType, recordData) {
+  var auth = getWorkoutAuthenticatedContext();
+  if (auth.profileKey !== "yo" && auth.profileKey !== "clara") {
+    return Promise.reject(new Error("No se ha podido validar el perfil privado."));
+  }
+  var snapshot = JSON.parse(JSON.stringify(recordData));
+  var previous = workoutPrivateCloudQueues[recordType] || Promise.resolve();
+  var next = previous.catch(function() {}).then(function() {
+    var nowIso = new Date().toISOString();
+    return auth.client.from("app_records").select("id")
+      .eq("household_id", auth.householdId)
+      .eq("record_type", recordType)
+      .eq("scope", "personal")
+      .eq("user_id", auth.userId)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(function(existingRes) {
+        if (existingRes.error) throw existingRes.error;
+        if (existingRes.data && existingRes.data.id) {
+          return auth.client.from("app_records")
+            .update({ data: snapshot, scope: "personal", user_id: auth.userId, updated_at: nowIso })
+            .eq("id", existingRes.data.id)
+            .eq("scope", "personal")
+            .eq("user_id", auth.userId)
+            .select("id")
+            .maybeSingle()
+            .then(function(updateRes) {
+              if (updateRes.error) throw updateRes.error;
+              if (!updateRes.data || !updateRes.data.id) throw new Error("Supabase no confirmó el registro privado.");
+              return updateRes.data;
+            });
+        }
+        return auth.client.from("app_records")
+          .insert({
+            household_id: auth.householdId,
+            user_id: auth.userId,
+            record_type: recordType,
+            scope: "personal",
+            data: snapshot,
+            created_at: nowIso,
+            updated_at: nowIso
+          })
+          .select("id")
+          .single()
+          .then(function(insertRes) {
+            if (insertRes.error) throw insertRes.error;
+            return insertRes.data;
+          });
+      });
+  });
+  workoutPrivateCloudQueues[recordType] = next;
+  return next;
+}
+
+async function loadWorkoutPrivateRecordsForAuthenticatedUser() {
+  var auth = getWorkoutAuthenticatedContext();
+  var profileKey = auth.profileKey;
+  if (profileKey !== "yo" && profileKey !== "clara") return false;
+
+  var localBody = readWorkoutPrivateLocalCache(STORAGE_KEY_BODY_PROFILE_LOG, auth.userId);
+  if (!localBody) localBody = readWorkoutLegacyProfile(STORAGE_KEY_BODY_PROFILE_LOG, profileKey);
+  var localNutrition = readWorkoutPrivateLocalCache(STORAGE_KEY_NUTRITION_LOG, auth.userId);
+  if (!localNutrition) localNutrition = readWorkoutLegacyProfile(STORAGE_KEY_NUTRITION_LOG, profileKey);
+
+  // Solo mantenemos en memoria el perfil de la cuenta autenticada.
+  bodyProfileLog = { yo: defaultBodyProfile("yo"), clara: defaultBodyProfile("clara") };
+  nutritionLog = { yo: {}, clara: {} };
+  bodyProfileLog[profileKey] = normalizePrivateBodyProfile(localBody, profileKey);
+  nutritionLog[profileKey] = normalizePrivateNutritionLog(localNutrition);
+
+  var bodyQuery = auth.client.from("app_records").select("data, updated_at")
+    .eq("household_id", auth.householdId).eq("user_id", auth.userId)
+    .eq("record_type", "workout_body_profile").eq("scope", "personal")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  var nutritionQuery = auth.client.from("app_records").select("data, updated_at")
+    .eq("household_id", auth.householdId).eq("user_id", auth.userId)
+    .eq("record_type", "workout_nutrition_log").eq("scope", "personal")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+
+  var results = await Promise.all([bodyQuery, nutritionQuery]);
+  var bodyRow = results[0];
+  var nutritionRow = results[1];
+  if (bodyRow.error || nutritionRow.error) {
+    console.warn("No se pudieron cargar algunos datos personales desde la nube; se conserva la caché local.", bodyRow.error || nutritionRow.error);
+    return false;
+  }
+
+  if (bodyRow.data && bodyRow.data.data) {
+    bodyProfileLog[profileKey] = normalizePrivateBodyProfile(bodyRow.data.data, profileKey);
+  } else if (localBody) {
+    await persistWorkoutPersonalCloudRecord("workout_body_profile", bodyProfileLog[profileKey]);
+  }
+
+  if (nutritionRow.data && nutritionRow.data.data) {
+    nutritionLog[profileKey] = normalizePrivateNutritionLog(nutritionRow.data.data);
+  } else if (localNutrition) {
+    await persistWorkoutPersonalCloudRecord("workout_nutrition_log", nutritionLog[profileKey]);
+  }
+
+  try {
+    localStorage.setItem(STORAGE_KEY_BODY_PROFILE_LOG + "_" + auth.userId, JSON.stringify(bodyProfileLog[profileKey]));
+    localStorage.setItem(STORAGE_KEY_NUTRITION_LOG + "_" + auth.userId, JSON.stringify(nutritionLog[profileKey]));
+  } catch (e) {}
+
+  // Eliminamos del formato antiguo compartido solo el perfil ya migrado a su
+  // fila personal con RLS; la otra cuenta conserva su migración pendiente.
+  if (bodyRow.data || localBody) removeWorkoutLegacyProfile(STORAGE_KEY_BODY_PROFILE_LOG, profileKey);
+  if (nutritionRow.data || localNutrition) removeWorkoutLegacyProfile(STORAGE_KEY_NUTRITION_LOG, profileKey);
+  return true;
+}
+
+function clearWorkoutPrivateDataForLogout() {
+  bodyProfileLog = { yo: defaultBodyProfile("yo"), clara: defaultBodyProfile("clara") };
+  nutritionLog = { yo: {}, clara: {} };
+}
+
+function persistWorkoutCloudRecord(recordType, recordData, skipCloudMerge, mergeFn) {
+  var auth = getWorkoutAuthenticatedContext();
   var nowIso = new Date().toISOString();
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
 
-  window.supabaseClient
-    .from('app_records')
-    .select('id, data')
-    .eq('household_id', houseId)
-    .eq('record_type', 'workout_pins')
-    .order('updated_at', { ascending: false })
+  return auth.client
+    .from("app_records")
+    .select("id, data")
+    .eq("household_id", auth.householdId)
+    .eq("record_type", recordType)
+    .eq("scope", "shared")
+    .order("updated_at", { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
+
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
-        ? toggledPins
-        : mergePinsStates(existingRow && existingRow.data ? existingRow.data : null, toggledPins);
-
-      toggledPins = payloadToSave;
-      try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
+        ? recordData
+        : mergeFn(existingRow && existingRow.data ? existingRow.data : null, recordData);
 
       if (existingRow && existingRow.id) {
-        return window.supabaseClient
-          .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
-          .eq('id', existingRow.id);
+        return auth.client
+          .from("app_records")
+          .update({
+            data: payloadToSave,
+            scope: "shared",
+            user_id: auth.userId,
+            updated_at: nowIso
+          })
+          .eq("id", existingRow.id)
+          .select("id")
+          .maybeSingle()
+          .then(function(updateRes) {
+            if (updateRes.error) throw updateRes.error;
+            if (!updateRes.data || !updateRes.data.id) {
+              throw new Error("Supabase no confirmó la actualización del registro " + recordType + ".");
+            }
+            return { data: payloadToSave, id: updateRes.data.id, inserted: false };
+          });
       }
-      return window.supabaseClient
-        .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_pins', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+
+      return auth.client
+        .from("app_records")
+        .insert({
+          household_id: auth.householdId,
+          user_id: auth.userId,
+          record_type: recordType,
+          scope: "shared",
+          data: payloadToSave,
+          created_at: nowIso,
+          updated_at: nowIso
+        })
+        .select("id")
+        .single()
+        .then(function(insertRes) {
+          if (insertRes.error) throw insertRes.error;
+          if (!insertRes.data || !insertRes.data.id) {
+            throw new Error("Supabase no confirmó la inserción del registro " + recordType + ".");
+          }
+          return { data: payloadToSave, id: insertRes.data.id, inserted: true };
+        });
+    });
+}
+
+function cloneWorkoutState(value) {
+  return JSON.parse(JSON.stringify(value));
+}
+
+function saveToggledPins(skipCloudMerge, strict) {
+  toggledPins = normalizePinsState(toggledPins);
+  toggledPins.updatedAt = Date.now();
+
+  if (!window.supabaseClient) {
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
+    if (strict) return Promise.reject(new Error("No hay conexión con Supabase para guardar los pines."));
+    return Promise.resolve({ localOnly: true });
+  }
+  if (isSyncingWorkoutPins) {
+    if (strict) return Promise.reject(new Error("Ya hay una sincronización de pines en curso. Inténtalo de nuevo."));
+    return Promise.resolve({ syncing: true });
+  }
+
+  isSyncingWorkoutPins = true;
+  return persistWorkoutCloudRecord("workout_pins", toggledPins, !!skipCloudMerge, mergePinsStates)
+    .then(function(result) {
+      toggledPins = normalizePinsState(result.data);
+      try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
+      return result;
     })
     .catch(function(err) {
-      console.warn('Error guardando pines en Supabase:', err);
+      console.warn("Error guardando pines en Supabase:", err);
+      if (strict) throw err;
+      return { error: err };
     })
     .finally(function() {
       isSyncingWorkoutPins = false;
@@ -537,45 +777,31 @@ function saveClaraRoutineVariant() {
   try { localStorage.setItem(STORAGE_KEY_CLARA_ROUTINE_VARIANT, String(claraRoutineVariant)); } catch (e) {}
 }
 
-function saveWorkoutDuelState(skipCloudMerge) {
+function saveWorkoutDuelState(skipCloudMerge, strict) {
   workoutDuelState = normalizeDuelState(workoutDuelState);
   workoutDuelState.updatedAt = Date.now();
-  try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutDuel) return;
+  if (!window.supabaseClient) {
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
+    if (strict) return Promise.reject(new Error("No hay conexión con Supabase para guardar el reto."));
+    return Promise.resolve({ localOnly: true });
+  }
+  if (isSyncingWorkoutDuel) {
+    if (strict) return Promise.reject(new Error("Ya hay una sincronización del reto en curso. Inténtalo de nuevo."));
+    return Promise.resolve({ syncing: true });
+  }
+
   isSyncingWorkoutDuel = true;
-
-  var nowIso = new Date().toISOString();
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
-
-  window.supabaseClient
-    .from('app_records')
-    .select('id, data')
-    .eq('household_id', houseId)
-    .eq('record_type', 'workout_duel')
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .then(function(existingRes) {
-      var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
-      var payloadToSave = skipCloudMerge
-        ? workoutDuelState
-        : mergeDuelStates(existingRow && existingRow.data ? existingRow.data : null, workoutDuelState);
-
-      workoutDuelState = payloadToSave;
+  return persistWorkoutCloudRecord("workout_duel", workoutDuelState, !!skipCloudMerge, mergeDuelStates)
+    .then(function(result) {
+      workoutDuelState = normalizeDuelState(result.data);
       try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
-
-      if (existingRow && existingRow.id) {
-        return window.supabaseClient
-          .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
-          .eq('id', existingRow.id);
-      }
-      return window.supabaseClient
-        .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+      return result;
     })
     .catch(function(err) {
-      console.warn('Error guardando duelo en Supabase:', err);
+      console.warn("Error guardando duelo en Supabase:", err);
+      if (strict) throw err;
+      return { error: err };
     })
     .finally(function() {
       isSyncingWorkoutDuel = false;
@@ -590,7 +816,10 @@ function saveWorkoutProgressLoads() {
    MUÑECOS ANATÓMICOS ANIMADOS ESTILO LYFTA / ENTRENAMIENTO EN CASA
    ========================================================= */
 
-function getExerciseVisualAnimationSVG(exType) {
+var FPC_EXERCISE_FIGURE_COUNTER = 0;
+
+function getExerciseVisualAnimationSVG(exType, exName) {
+  var exerciseLabel = normalizeSpanishText(exName || "");
   var skin = "#e2b49a";
   var hair = "#334155";
   var shirt = "#6366f1";
@@ -598,6 +827,370 @@ function getExerciseVisualAnimationSVG(exType) {
   var floor = "#475569";
   var weight = "#fbbf24";
   var highlight = "#34d399";
+
+  // Tarjeta visual común: cada patrón muestra una postura y una trayectoria
+  // diferentes, además de los músculos principales y la indicación técnica.
+  function anatomyMovementCard(svgBody, heading, muscles, movement, cue, accent) {
+    return '' +
+      '<div style="display:flex;align-items:center;gap:0.7rem;flex-wrap:wrap;width:100%;">' +
+        '<svg width="168" height="112" viewBox="0 0 168 112" role="img" aria-label="' + heading + '" xmlns="http://www.w3.org/2000/svg" style="flex:0 0 168px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.25);border-radius:11px;">' +
+          svgBody +
+        '</svg>' +
+        '<div style="font-size:0.72rem;color:var(--text-muted);line-height:1.32;flex:1;min-width:170px;">' +
+          '<b style="display:block;color:' + (accent || highlight) + ';margin-bottom:3px;">' + heading + '</b>' +
+          '<div><b style="color:var(--text-main);">Músculos:</b> ' + muscles + '</div>' +
+          '<div style="margin-top:3px;"><b style="color:var(--text-main);">Cómo hacerlo:</b> ' + movement + '</div>' +
+          '<div style="margin-top:3px;"><b style="color:' + (accent || highlight) + ';">Clave:</b> ' + cue + '</div>' +
+          '<div style="font-size:0.63rem;margin-top:3px;opacity:.8;">Esquema orientativo; no sustituye una demostración profesional.</div>' +
+        '</div>' +
+      '</div>';
+  }
+
+  // DEAD BUG: figura tumbada boca arriba, con extensión contralateral.
+  if (/dead bug|bicho muerto/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="10" y1="99" x2="158" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <rect x="14" y="91" width="140" height="6" rx="3" fill="#334155"/>
+       <circle cx="27" cy="72" r="7" fill="${skin}"/>
+       <path d="M22 68 Q26 61 33 68" fill="${hair}"/>
+       <path d="M35 74 L91 74" stroke="${shirt}" stroke-width="12" stroke-linecap="round"/>
+       <ellipse cx="67" cy="74" rx="14" ry="7" fill="${highlight}" opacity=".72"/>
+       <circle cx="67" cy="74" r="3" fill="#fef3c7"/>
+       <path d="M49 73 L49 45" stroke="${skin}" stroke-width="5.5" stroke-linecap="round">
+         <animate attributeName="d" values="M49 73 L49 45;M49 73 L19 43;M49 73 L49 45" dur="2.4s" repeatCount="indefinite"/>
+       </path>
+       <path d="M91 74 L109 56 L125 56" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M91 74 L109 56 L125 56;M91 74 L113 89 L145 93;M91 74 L109 56 L125 56" dur="2.4s" repeatCount="indefinite"/>
+       </path>
+       <path d="M91 75 L111 57 L119 39" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M91 75 L112 87 L137 88" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M91 75 L112 87 L137 88;M91 75 L112 87 L151 96;M91 75 L112 87 L137 88" dur="2.4s" repeatCount="indefinite"/>
+       </path>
+       <path d="M107 53 L116 53" stroke="${highlight}" stroke-width="2" stroke-dasharray="3 2"/>`,
+      "Dead Bug · extensión contralateral",
+      "Transverso abdominal, recto abdominal y oblicuos.",
+      "Tumbada boca arriba, extiende lentamente un brazo y la pierna contraria; alterna los lados.",
+      "Mantén la zona lumbar pegada a la esterilla y evita arquearla.",
+      "#fbbf24"
+    );
+  }
+
+  // STOMACH VACUUM: postura sentada con contracción visible de la faja abdominal.
+  if (/vacio abdominal|stomach vacuum|control de faja profunda/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="13" y1="99" x2="155" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <path d="M55 91 L55 73 L111 73 L111 91" stroke="#64748b" stroke-width="5" stroke-linecap="round"/>
+       <circle cx="82" cy="17" r="8" fill="${skin}"/><path d="M75 14 Q82 5 89 14" fill="${hair}"/>
+       <path d="M82 26 L82 36" stroke="${skin}" stroke-width="5" stroke-linecap="round"/>
+       <path d="M65 36 Q82 29 99 36 L96 70 Q82 76 68 70 Z" fill="${shirt}" stroke="#a5b4fc" stroke-width="1.5"/>
+       <path d="M67 47 Q82 52 97 47 L95 68 Q82 74 69 68 Z" fill="${highlight}" opacity=".65">
+         <animate attributeName="d" values="M67 47 Q82 52 97 47 L95 68 Q82 74 69 68 Z;M72 48 Q82 49 92 48 L91 67 Q82 69 73 67 Z;M67 47 Q82 52 97 47 L95 68 Q82 74 69 68 Z" dur="2.8s" repeatCount="indefinite"/>
+       </path>
+       <path d="M65 40 L55 57 L65 63 M99 40 L109 57 L99 63" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M68 70 L59 88 L79 91 M96 70 L105 88 L85 91" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M50 54 L64 54 M114 54 L100 54" stroke="${highlight}" stroke-width="2.5" stroke-linecap="round"><animate attributeName="opacity" values=".25;1;.25" dur="2.8s" repeatCount="indefinite"/></path>
+       <path d="M64 49 L69 54 L64 59 M100 49 L95 54 L100 59" stroke="${highlight}" stroke-width="2" fill="none"/>`,
+      "Vacío abdominal · activación del transverso",
+      "Transverso abdominal y musculatura profunda de la faja.",
+      "Sentada o tumbada, exhala y lleva suavemente el ombligo hacia dentro sin encorvarte.",
+      "No fuerces la apnea ni mantengas tensión si aparece mareo.",
+      "#fbbf24"
+    );
+  }
+  // WALL SLIDES: espalda en la pared y brazos que suben en plano escapular.
+  if (/wall slides|deslizamientos? de pared|deslizamientos? en pared/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="137" y1="8" x2="137" y2="101" stroke="#94a3b8" stroke-width="5"/>
+       <line x1="12" y1="101" x2="155" y2="101" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="83" cy="19" r="7" fill="${skin}"/><path d="M77 15 Q83 7 90 15" fill="${hair}"/>
+       <path d="M83 27 L83 61" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="83" cy="39" rx="12" ry="9" fill="${highlight}" opacity=".68"/>
+       <path d="M83 34 L64 45 L64 61 M83 34 L102 45 L102 61" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M83 34 L64 45 L64 61 M83 34 L102 45 L102 61;M83 34 L68 16 L68 7 M83 34 L98 16 L98 7;M83 34 L64 45 L64 61 M83 34 L102 45 L102 61" dur="2.2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M83 61 L69 82 L67 99 M83 61 L97 82 L99 99" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M69 35 L69 11 M97 35 L97 11" stroke="${highlight}" stroke-width="2" stroke-dasharray="3 3" opacity=".8"/>`,
+      "Wall Slides · deslizamiento escapular",
+      "Serrato anterior, trapecio inferior y musculatura estabilizadora escapular.",
+      "Con espalda y costillas controladas, desliza los antebrazos por la pared desde una posición en W hacia una Y.",
+      "No arquees la zona lumbar ni eleves los hombros hacia las orejas.",
+      "#34d399"
+    );
+  }
+
+  // PULL-OVER: tumbada en banco, brazos viajan desde detrás de la cabeza al pecho.
+  if (/pull[ -]?over|pullover/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="91" x2="156" y2="91" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <rect x="40" y="72" width="86" height="8" rx="4" fill="#64748b"/>
+       <path d="M59 80 L54 96 M111 80 L116 96" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="31" cy="64" r="7" fill="${skin}"/><path d="M25 60 Q31 53 38 61" fill="${hair}"/>
+       <path d="M39 66 L93 70" stroke="${shirt}" stroke-width="12" stroke-linecap="round"/>
+       <ellipse cx="69" cy="68" rx="15" ry="7" fill="${highlight}" opacity=".58"/>
+       <path d="M48 65 L42 39 L55 18" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M48 65 L42 39 L55 18;M48 65 L67 48 L83 41;M48 65 L42 39 L55 18" dur="2.2s" repeatCount="indefinite"/>
+       </path>
+       <circle cx="55" cy="18" r="5" fill="${weight}"><animate attributeName="cx" values="55;83;55" dur="2.2s" repeatCount="indefinite"/><animate attributeName="cy" values="18;41;18" dur="2.2s" repeatCount="indefinite"/></circle>
+       <path d="M93 70 L110 79 L129 79" stroke="${shorts}" stroke-width="7" stroke-linecap="round"/>`,
+      "Pull-over · extensión de hombro",
+      "Dorsal ancho, redondo mayor, pectoral y serrato.",
+      "Tumbada con el tronco estable, lleva la carga en arco detrás de la cabeza y vuelve sobre el pecho con los codos ligeramente flexionados.",
+      "No fuerces el rango ni arquees la zona lumbar.",
+      "#a5b4fc"
+    );
+  }
+
+  // PALLOF PRESS: resistencia lateral y extensión de brazos contra la banda.
+  if (/pallof/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="10" y1="99" x2="158" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <rect x="7" y="39" width="6" height="24" rx="2" fill="#64748b"/>
+       <path d="M13 46 L72 52" stroke="${highlight}" stroke-width="2.5" stroke-dasharray="4 3"/>
+       <circle cx="113" cy="20" r="7" fill="${skin}"/><path d="M107 16 Q113 8 120 16" fill="${hair}"/>
+       <path d="M113 28 L113 61" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="113" cy="45" rx="10" ry="13" fill="${highlight}" opacity=".68"/>
+       <path d="M108 38 L94 49 L86 52 M118 38 L104 49 L96 52" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M108 38 L94 49 L86 52 M118 38 L104 49 L96 52;M108 38 L73 48 L51 48 M118 38 L73 55 L51 55;M108 38 L94 49 L86 52 M118 38 L104 49 L96 52" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M113 61 L101 82 L99 99 M113 61 L126 82 L128 99" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <circle cx="86" cy="52" r="4" fill="${weight}"><animate attributeName="cx" values="86;51;86" dur="2s" repeatCount="indefinite"/></circle>`,
+      "Press Pallof · antirotación",
+      "Oblicuos, transverso, recto abdominal y glúteo medio.",
+      "De pie o en media rodilla, empuja la banda desde el pecho hacia delante sin girar el tronco.",
+      "Mantén las costillas alineadas con la pelvis; resiste el giro de la banda.",
+      "#fbbf24"
+    );
+  }
+
+  // PLANCHA RKC: postura isométrica en antebrazos, no un movimiento de remo.
+  if (/plancha rkc|plancha.*antebrazos/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="10" y1="94" x2="158" y2="94" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="28" cy="49" r="7" fill="${skin}"/><path d="M22 45 Q28 37 35 45" fill="${hair}"/>
+       <path d="M36 51 L112 58" stroke="${shirt}" stroke-width="12" stroke-linecap="round"/>
+       <ellipse cx="75" cy="55" rx="19" ry="8" fill="${highlight}" opacity=".78"/>
+       <path d="M49 53 L43 75 L21 89" stroke="${skin}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M112 58 L137 74 L151 89" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M46 54 L44 87" stroke="${skin}" stroke-width="6" stroke-linecap="round"/>
+       <path d="M44 87 L59 87" stroke="${skin}" stroke-width="5" stroke-linecap="round"/>
+       <path d="M63 44 L82 44 M63 66 L82 66" stroke="${highlight}" stroke-width="2" stroke-dasharray="3 3">
+         <animate attributeName="opacity" values=".25;1;.25" dur="1.5s" repeatCount="indefinite"/>
+       </path>`,
+      "Plancha RKC · tensión isométrica",
+      "Recto abdominal, oblicuos, transverso, glúteos y cuádriceps.",
+      "Apoya los antebrazos, aprieta glúteos y abdomen y genera tensión llevando codos y pies uno hacia otro sin moverte.",
+      "Cuerpo en línea, sin hundir la zona lumbar ni elevar la pelvis.",
+      "#fbbf24"
+    );
+  }
+
+  // BIRD-DOG: cuadrupedia con extensión alterna de brazo y pierna contrarios.
+  if (/bird.?dog|perro de caza/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="98" x2="156" y2="98" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="45" cy="48" r="7" fill="${skin}"/><path d="M39 44 Q45 36 52 44" fill="${hair}"/>
+       <path d="M51 53 L102 62" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="77" cy="58" rx="15" ry="7" fill="${highlight}" opacity=".68"/>
+       <path d="M58 56 L42 76 L42 96 M94 61 L104 80 L104 96" stroke="${skin}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M102 62 L126 48 L151 43" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M102 62 L126 48 L151 43;M102 62 L119 79 L133 95;M102 62 L126 48 L151 43" dur="2.3s" repeatCount="indefinite"/>
+       </path>
+       <path d="M54 54 L30 37 L15 35" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M54 54 L30 37 L15 35;M54 54 L45 70 L48 91;M54 54 L30 37 L15 35" dur="2.3s" repeatCount="indefinite"/>
+       </path>`,
+      "Bird-Dog · estabilidad cruzada",
+      "Multífidos, transverso, glúteo mayor y deltoides.",
+      "Desde cuadrupedia, extiende brazo y pierna contrarios hasta alinearlos con el tronco; cambia de lado.",
+      "Evita rotar la pelvis o hundir la zona lumbar.",
+      "#34d399"
+    );
+  }
+
+  // PUENTE DE GLÚTEOS: elevación de cadera desde el suelo.
+  if (/puente de gluteos?|glute bridge|hip thrust/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="10" y1="98" x2="158" y2="98" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="26" cy="77" r="7" fill="${skin}"/><path d="M20 73 Q26 65 33 73" fill="${hair}"/>
+       <path d="M34 79 L72 79 L102 59" stroke="${shirt}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M34 79 L72 79 L102 59;M34 79 L72 60 L102 40;M34 79 L72 79 L102 59" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <ellipse cx="82" cy="65" rx="13" ry="8" fill="${highlight}" opacity=".8">
+         <animate attributeName="cy" values="78;59;78" dur="2s" repeatCount="indefinite"/>
+       </ellipse>
+       <path d="M102 59 L130 77 L144 97" stroke="${shorts}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M102 59 L130 77 L144 97;M102 40 L130 61 L144 97;M102 59 L130 77 L144 97" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M71 79 L81 96" stroke="${shorts}" stroke-width="7" stroke-linecap="round"/>`,
+      "Puente de glúteos · extensión de cadera",
+      "Glúteo mayor, isquiotibiales y musculatura estabilizadora del tronco.",
+      "Empuja el suelo con los pies y eleva la pelvis hasta alinear hombros, caderas y rodillas.",
+      "No hiperextiendas la espalda; termina apretando glúteos.",
+      "#34d399"
+    );
+  }
+
+  // SENTADILLA: flexión coordinada de cadera y rodillas.
+  if (/sentadilla(?! bulgara)|squat|goblet/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="99" x2="156" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="83" cy="18" r="7" fill="${skin}"/><path d="M77 14 Q83 6 90 14" fill="${hair}"/>
+       <path d="M83 26 L83 55" stroke="${shirt}" stroke-width="11" stroke-linecap="round">
+         <animate attributeName="d" values="M83 26 L83 55;M83 26 L76 63;M83 26 L83 55" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <ellipse cx="83" cy="50" rx="12" ry="8" fill="${highlight}" opacity=".65"/>
+       <path d="M83 55 L65 75 L65 98 M83 55 L101 75 L101 98" stroke="${shorts}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M83 55 L75 75 L75 98 M83 55 L91 75 L91 98;M76 63 L58 78 L65 98 M76 63 L108 78 L101 98;M83 55 L75 75 L75 98 M83 55 L91 75 L91 98" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M78 32 L63 43 L59 52 M88 32 L103 43 L107 52" stroke="${skin}" stroke-width="5.5" stroke-linecap="round"/>`,
+      "Sentadilla · patrón de rodilla y cadera",
+      "Cuádriceps, glúteo mayor, aductores y core.",
+      "Lleva la cadera atrás y abajo mientras flexionas las rodillas; sube empujando el suelo.",
+      "Rodillas alineadas con los pies y tronco estable.",
+      "#34d399"
+    );
+  }
+
+  // PESO MUERTO / BISAGRA: cadera atrás, espalda neutra y carga cerca del cuerpo.
+  if (/peso muerto|deadlift|bisagra|rumano|romanian/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="99" x2="156" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="105" cy="22" r="7" fill="${skin}"/><path d="M99 18 Q105 10 112 18" fill="${hair}"/>
+       <path d="M101 30 L73 54" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="85" cy="43" rx="13" ry="7" transform="rotate(-38 85 43)" fill="${highlight}" opacity=".75"/>
+       <path d="M73 54 L61 78 L60 98 M73 54 L92 77 L95 98" stroke="${shorts}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M97 33 L87 57 L90 76" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M97 33 L87 57 L90 76;M97 33 L78 48 L78 65;M97 33 L87 57 L90 76" dur="2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M86 76 L94 76" stroke="${weight}" stroke-width="7" stroke-linecap="round">
+         <animate attributeName="d" values="M86 76 L94 76;M74 66 L82 66;M86 76 L94 76" dur="2s" repeatCount="indefinite"/>
+       </path>`,
+      "Peso muerto rumano · bisagra de cadera",
+      "Isquiotibiales, glúteo mayor, erectores espinales y agarre.",
+      "Lleva la cadera hacia atrás con rodillas ligeramente flexionadas y baja la carga pegada a las piernas.",
+      "Espalda neutra; el movimiento nace de la cadera, no de redondear la columna.",
+      "#34d399"
+    );
+  }
+
+  // ZANCADA: paso dividido con flexión de ambas rodillas.
+  if (/zancada|lunge|split squat|sentadilla bulgara/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="99" x2="156" y2="99" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="82" cy="17" r="7" fill="${skin}"/><path d="M76 13 Q82 5 89 13" fill="${hair}"/>
+       <path d="M82 25 L82 54" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="82" cy="49" rx="12" ry="8" fill="${highlight}" opacity=".7"/>
+       <path d="M82 54 L63 72 L36 73 L27 98 M82 54 L101 71 L122 85 L139 98" stroke="${shorts}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M82 54 L63 72 L36 73 L27 98 M82 54 L101 71 L122 85 L139 98;M82 54 L58 79 L56 96 L27 98 M82 54 L110 70 L132 68 L139 98;M82 54 L63 72 L36 73 L27 98 M82 54 L101 71 L122 85 L139 98" dur="2.2s" repeatCount="indefinite"/>
+       </path>
+       <path d="M76 31 L61 45 L59 55 M88 31 L103 45 L105 55" stroke="${skin}" stroke-width="5.5" stroke-linecap="round"/>`,
+      "Zancada · trabajo unilateral",
+      "Cuádriceps, glúteo mayor, aductores y estabilizadores de cadera.",
+      "Da un paso amplio y flexiona ambas rodillas; vuelve empujando con el pie delantero.",
+      "Mantén la rodilla delantera alineada con el pie y el tronco estable.",
+      "#34d399"
+    );
+  }
+
+  // FLEXIÓN: cuerpo alineado y codos que flexionan para acercar el pecho al suelo.
+  if (/flexion|push.?up|lagartija|fondos en suelo/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="11" y1="98" x2="157" y2="98" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="29" cy="53" r="7" fill="${skin}"/><path d="M23 49 Q29 41 36 49" fill="${hair}"/>
+       <path d="M37 56 L111 67" stroke="${shirt}" stroke-width="12" stroke-linecap="round"/>
+       <ellipse cx="69" cy="61" rx="17" ry="7" fill="${highlight}" opacity=".68"/>
+       <path d="M48 59 L43 82 L43 96 M109 67 L132 81 L149 96" stroke="${shorts}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+       <path d="M44 59 L57 78 L58 96" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M44 59 L57 78 L58 96;M44 59 L48 69 L58 96;M44 59 L57 78 L58 96" dur="1.8s" repeatCount="indefinite"/>
+       </path>
+       <path d="M50 59 L65 77 L66 96" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+      "Flexión · empuje horizontal",
+      "Pectoral mayor, tríceps, deltoides anterior y core.",
+      "Baja el pecho flexionando los codos y empuja el suelo hasta extender los brazos.",
+      "Mantén cabeza, tronco y cadera alineados sin hundir la zona lumbar.",
+      "#fbbf24"
+    );
+  }
+
+  // ELEVACIÓN LATERAL: brazos abren hasta la altura de hombros.
+  if (/elevaciones? laterales?|lateral raise|vuelos laterales/.test(exerciseLabel)) {
+    return anatomyMovementCard(
+      `<line x1="12" y1="100" x2="156" y2="100" stroke="${floor}" stroke-width="4" stroke-linecap="round"/>
+       <circle cx="84" cy="18" r="7" fill="${skin}"/><path d="M78 14 Q84 6 91 14" fill="${hair}"/>
+       <path d="M84 26 L84 62" stroke="${shirt}" stroke-width="11" stroke-linecap="round"/>
+       <ellipse cx="84" cy="34" rx="19" ry="8" fill="${highlight}" opacity=".7"/>
+       <path d="M78 34 L62 49 L58 65 M90 34 L106 49 L110 65" stroke="${skin}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">
+         <animate attributeName="d" values="M78 34 L62 49 L58 65 M90 34 L106 49 L110 65;M78 34 L49 35 L34 35 M90 34 L119 35 L134 35;M78 34 L62 49 L58 65 M90 34 L106 49 L110 65" dur="1.8s" repeatCount="indefinite"/>
+       </path>
+       <circle cx="58" cy="65" r="4.5" fill="${weight}"/><circle cx="110" cy="65" r="4.5" fill="${weight}"/>
+       <path d="M84 62 L72 83 L70 99 M84 62 L96 83 L98 99" stroke="${shorts}" stroke-width="7" stroke-linecap="round"/>`,
+      "Elevación lateral · abducción de hombro",
+      "Deltoides medio y supraespinoso.",
+      "Eleva las mancuernas hacia los lados hasta la altura de los hombros y baja despacio.",
+      "Evita balancear el tronco o encoger los hombros.",
+      "#fbbf24"
+    );
+  }
+
+  // Animaciones específicas para los ejercicios domésticos que aparecían
+  // con un muñeco genérico en las capturas.
+  if (/traccion descendente|ski erg|ski erg de rodillas/.test(exerciseLabel)) {
+    return '' +
+      '<div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6);border-radius:10px;border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3"/>' +
+          '<line x1="78" y1="8" x2="78" y2="16" stroke="' + highlight + '" stroke-width="2" stroke-dasharray="3 2"/>' +
+          '<circle cx="78" cy="27" r="7" fill="' + skin + '"/><path d="M72 23 Q78 15 85 24" fill="' + hair + '"/>' +
+          '<path d="M78 35 L78 61" stroke="' + shirt + '" stroke-width="11" stroke-linecap="round"/>' +
+          '<path d="M78 60 L65 82 M78 60 L91 82" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+          '<path d="M72 39 L55 15 M84 39 L101 15" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"><animate attributeName="d" values="M72 39 L55 15 M84 39 L101 15;M72 39 L65 48 M84 39 L91 48;M72 39 L55 15 M84 39 L101 15" dur="2s" repeatCount="indefinite"/></path>' +
+          '<circle cx="55" cy="15" r="3" fill="' + weight + '"/><circle cx="101" cy="15" r="3" fill="' + weight + '"/>' +
+        '</svg><div style="font-size:0.72rem;color:var(--text-muted);max-width:195px;"><b style="color:#34d399;">Tracción descendente</b><div>Desde los brazos elevados, lleva los codos hacia las costillas y vuelve arriba con control.</div></div>' +
+      '</div>';
+  }
+  if (/step skaters|patinadores sin salto|pasos laterales amplios/.test(exerciseLabel)) {
+    return '' +
+      '<div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6);border-radius:10px;border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3"/>' +
+          '<circle cx="78" cy="20" r="7" fill="' + skin + '"/><path d="M72 16 Q78 8 85 17" fill="' + hair + '"/>' +
+          '<path d="M78 28 L78 53" stroke="' + shirt + '" stroke-width="10" stroke-linecap="round"/>' +
+          '<path d="M74 34 L59 47 L48 43 M82 34 L97 47 L108 43" stroke="' + skin + '" stroke-width="5" stroke-linecap="round"><animate attributeName="d" values="M74 34 L59 47 L48 43 M82 34 L97 47 L108 43;M74 34 L63 48 L68 57 M82 34 L93 48 L88 57;M74 34 L59 47 L48 43 M82 34 L97 47 L108 43" dur="1.8s" repeatCount="indefinite"/></path>' +
+          '<path d="M78 53 L56 73 L42 84 M78 53 L100 73 L114 84" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M78 53 L56 73 L42 84 M78 53 L100 73 L114 84;M78 53 L67 72 L72 84 M78 53 L89 72 L84 84;M78 53 L56 73 L42 84 M78 53 L100 73 L114 84" dur="1.8s" repeatCount="indefinite"/></path>' +
+        '</svg><div style="font-size:0.72rem;color:var(--text-muted);max-width:195px;"><b style="color:#34d399;">Desplazamiento lateral</b><div>Alterna pasos amplios de un lado al otro, flexionando ligeramente la rodilla sin saltar.</div></div>' +
+      '</div>';
+  }
+
+  // Animaciones diferenciadas para que los ejercicios de un mismo grupo no
+  // reutilicen siempre el mismo muñeco genérico.
+  if (/pulldown|jalon|jalón|dominada/.test(exerciseLabel)) {
+    return '' +
+      '<div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6);border-radius:10px;border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="20" y1="13" x2="136" y2="13" stroke="' + floor + '" stroke-width="4" stroke-linecap="round"/>' +
+          '<circle cx="78" cy="27" r="7" fill="' + skin + '"/><path d="M72 23 Q78 15 85 24" fill="' + hair + '"/>' +
+          '<path d="M78 35 L78 61" stroke="' + shirt + '" stroke-width="11" stroke-linecap="round"/>' +
+          '<path d="M78 60 L65 87 M78 60 L91 87" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+          '<path d="M72 39 L55 24 L55 14 M84 39 L101 24 L101 14" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round">' +
+            '<animate attributeName="d" values="M72 39 L55 24 L55 14 M84 39 L101 24 L101 14;M72 39 L64 45 L64 54 M84 39 L92 45 L92 54;M72 39 L55 24 L55 14 M84 39 L101 24 L101 14" dur="2s" repeatCount="indefinite"/>' +
+          '</path><circle cx="55" cy="14" r="3" fill="' + weight + '"/><circle cx="101" cy="14" r="3" fill="' + weight + '"/>' +
+        '</svg><div style="font-size:0.72rem;color:var(--text-muted);max-width:195px;"><b style="color:#a5b4fc;">Tracción vertical</b><div>Baja los codos hacia los costados y controla el regreso por encima de la cabeza.</div></div>' +
+      '</div>';
+  }
+
+  if (/curl|biceps|bíceps/.test(exerciseLabel)) {
+    return '' +
+      '<div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">' +
+        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6);border-radius:10px;border:1px solid rgba(148,163,184,0.22);">' +
+          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3"/>' +
+          '<circle cx="78" cy="19" r="8" fill="' + skin + '"/><path d="M72 15 Q78 7 86 16" fill="' + hair + '"/>' +
+          '<rect x="70" y="28" width="16" height="27" rx="6" fill="' + shirt + '"/>' +
+          '<path d="M74 54 L66 87 M82 54 L90 87" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
+          '<path d="M72 34 L56 49 L56 65" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"><animate attributeName="d" values="M72 34 L56 49 L56 65;M72 34 L62 39 L62 27;M72 34 L56 49 L56 65" dur="1.8s" repeatCount="indefinite"/></path>' +
+          '<path d="M84 34 L100 49 L100 65" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"><animate attributeName="d" values="M84 34 L100 49 L100 65;M84 34 L94 39 L94 27;M84 34 L100 49 L100 65" dur="1.8s" repeatCount="indefinite"/></path>' +
+          '<circle cx="56" cy="65" r="5" fill="' + weight + '"/><circle cx="100" cy="65" r="5" fill="' + weight + '"/>' +
+        '</svg><div style="font-size:0.72rem;color:var(--text-muted);max-width:195px;"><b style="color:#fbbf24;">Flexión de codo</b><div>Acerca la carga al hombro sin balancear el tronco.</div></div>' +
+      '</div>';
+  }
 
   if (exType === "pull") {
     return '' +
@@ -782,7 +1375,7 @@ function countUserPinsStats(userKey) {
   return { total: total, highLevel: highLevel };
 }
 
-function unlockNextAutomaticPin(userKey) {
+function unlockNextAutomaticPin(userKey, deferCloudSave) {
   toggledPins = normalizePinsState(toggledPins);
   if (!toggledPins[userKey]) toggledPins[userKey] = {};
   var prefix = (userKey === "clara") ? "pin_clara_" : "pin_ale_";
@@ -790,11 +1383,11 @@ function unlockNextAutomaticPin(userKey) {
     var pId = prefix + i;
     if (!toggledPins[userKey][pId]) {
       toggledPins[userKey][pId] = true;
-      saveToggledPins(false);
+      if (!deferCloudSave) saveToggledPins(false);
       return i;
     }
   }
-  saveToggledPins(false);
+  if (!deferCloudSave) saveToggledPins(false);
   return null;
 }
 
@@ -841,74 +1434,57 @@ function loadWorkoutStreakTracker() {
 
 var streakTracker = loadWorkoutStreakTracker();
 
-function saveWorkoutStreakTracker(skipCloudMerge) {
+function saveWorkoutStreakTracker(skipCloudMerge, strict) {
   streakTracker = normalizeStreakTrackerState(streakTracker);
   streakTracker.updatedAt = Date.now();
-  try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutStreaks) return;
+  if (!window.supabaseClient) {
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
+    if (strict) return Promise.reject(new Error("No hay conexión con Supabase para guardar las rachas."));
+    return Promise.resolve({ localOnly: true });
+  }
+  if (isSyncingWorkoutStreaks) {
+    if (strict) return Promise.reject(new Error("Ya hay una sincronización de rachas en curso. Inténtalo de nuevo."));
+    return Promise.resolve({ syncing: true });
+  }
+
   isSyncingWorkoutStreaks = true;
-
-  var nowIso = new Date().toISOString();
-  var houseId = window.HOUSEHOLD_ID || "11111111-1111-1111-1111-111111111111";
-
-  window.supabaseClient
-    .from('app_records')
-    .select('id, data')
-    .eq('household_id', houseId)
-    .eq('record_type', 'workout_streaks')
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .then(function(existingRes) {
-      var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
-      var payloadToSave = skipCloudMerge
-        ? streakTracker
-        : mergeStreakTrackerStates(existingRow && existingRow.data ? existingRow.data : null, streakTracker);
-
-      streakTracker = payloadToSave;
+  return persistWorkoutCloudRecord("workout_streaks", streakTracker, !!skipCloudMerge, mergeStreakTrackerStates)
+    .then(function(result) {
+      streakTracker = normalizeStreakTrackerState(result.data);
       try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
-
-      if (existingRow && existingRow.id) {
-        return window.supabaseClient
-          .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
-          .eq('id', existingRow.id);
-      }
-      return window.supabaseClient
-        .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_streaks', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+      return result;
     })
     .catch(function(err) {
-      console.warn('Error guardando rachas en Supabase:', err);
+      console.warn("Error guardando rachas en Supabase:", err);
+      if (strict) throw err;
+      return { error: err };
     })
     .finally(function() {
       isSyncingWorkoutStreaks = false;
     });
 }
 
-function evaluateWeeklyStreakState(userKey) {
+function evaluateWeeklyStreakState(userKey, deferCloudSave) {
   var profileKey = (userKey === "clara") ? "clara" : "yo";
   var nowWk = getISOWeekKey(new Date());
   streakTracker = normalizeStreakTrackerState(streakTracker);
   var state = streakTracker[profileKey];
 
   if (state.currentWeekKey !== nowWk) {
-    if (state.weeklySessions < WEEKLY_GOAL_SESSIONS) {
-      state.currentStreak = 0;
-    }
+    if (state.weeklySessions < WEEKLY_GOAL_SESSIONS) state.currentStreak = 0;
     state.currentWeekKey = nowWk;
     state.weeklySessions = 0;
     state.goalBonusAwarded = false;
     state.updatedAt = Date.now();
-    saveWorkoutStreakTracker(false);
+    if (!deferCloudSave) saveWorkoutStreakTracker(false);
   }
-
   return state;
 }
 
-function registerSessionInWeeklyStreak(userKey) {
+function registerSessionInWeeklyStreak(userKey, deferCloudSave) {
   var profileKey = (userKey === "clara") ? "clara" : "yo";
-  var state = evaluateWeeklyStreakState(profileKey);
+  var state = evaluateWeeklyStreakState(profileKey, !!deferCloudSave);
 
   state.weeklySessions += 1;
   state.currentStreak += 1;
@@ -920,11 +1496,12 @@ function registerSessionInWeeklyStreak(userKey) {
     bonusAwarded = true;
   }
 
-  saveWorkoutStreakTracker(false);
+  if (!deferCloudSave) saveWorkoutStreakTracker(false);
   return { state: state, bonusAwarded: bonusAwarded };
 }
 
 function resetWorkoutStreaksOnly() {
+  if (!window.confirm("Se reiniciarán las rachas semanales de Genesys y Clara. Los puntos y pines no se borrarán. ¿Continuar?")) return;
   var nowWk = getISOWeekKey(new Date());
   streakTracker = {
     yo: { currentStreak: 0, currentWeekKey: nowWk, weeklySessions: 0, goalBonusAwarded: false, updatedAt: Date.now() },
@@ -990,6 +1567,14 @@ var FOOD_REFERENCE_PER_100G = [
   { keywords: ["aguacate"], label: "Aguacate", kcal: 160, protein: 2.0, carbs: 8.5, fat: 14.7 },
   { keywords: ["acai", "pulpa de acai", "acaí"], label: "Pulpa de açaí sin azúcar (referencia genérica)", kcal: 70, protein: 1.0, carbs: 4.0, fat: 5.0 },
   { keywords: ["almendra", "almendras", "nueces", "frutos secos"], label: "Frutos secos", kcal: 580, protein: 20.0, carbs: 8.0, fat: 50.0 },
+  { keywords: ["berenjena", "berenjenas"], label: "Berenjena cruda (referencia genérica)", kcal: 25, protein: 1.0, carbs: 5.9, fat: 0.2 },
+  { keywords: ["tomate", "tomates"], label: "Tomate crudo", kcal: 18, protein: 0.9, carbs: 3.9, fat: 0.2 },
+  { keywords: ["pepino"], label: "Pepino crudo", kcal: 15, protein: 0.7, carbs: 3.6, fat: 0.1 },
+  { keywords: ["zanahoria"], label: "Zanahoria cruda", kcal: 41, protein: 0.9, carbs: 9.6, fat: 0.2 },
+  { keywords: ["queso curado"], label: "Queso curado (referencia genérica)", kcal: 400, protein: 25.0, carbs: 1.5, fat: 33.0 },
+  { keywords: ["queso semicurado"], label: "Queso semicurado (referencia genérica)", kcal: 370, protein: 25.0, carbs: 1.5, fat: 29.0 },
+  { keywords: ["queso mozzarella", "mozzarella"], label: "Mozzarella (referencia genérica)", kcal: 280, protein: 18.0, carbs: 2.2, fat: 22.0 },
+  { keywords: ["queso edam", "edam"], label: "Queso Edam (referencia genérica)", kcal: 357, protein: 25.0, carbs: 1.4, fat: 27.0 },
   { keywords: ["brocoli", "brócoli", "verdura", "verduras", "ensalada", "calabacin", "calabacín"], label: "Verduras / Hortalizas", kcal: 32, protein: 2.2, carbs: 4.5, fat: 0.4 },
   { keywords: ["lentejas", "garbanzos", "alubias", "legumbres"], label: "Legumbre cocida", kcal: 116, protein: 7.8, carbs: 19.5, fat: 0.6 }
 ];
@@ -1041,26 +1626,17 @@ function calculateMifflinMaintenance(weightKg, heightCm, ageYears, activityKey) 
 }
 
 function loadBodyProfileLog() {
-  try {
-    var raw = localStorage.getItem(STORAGE_KEY_BODY_PROFILE_LOG);
-    if (raw) {
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") {
-        return {
-          yo: parsed.yo || defaultBodyProfile("yo"),
-          clara: parsed.clara || defaultBodyProfile("clara")
-        };
-      }
-    }
-  } catch (e) {}
+  // Los perfiles privados se hidratan después de validar la sesión, desde
+  // su caché individual y su registro personal protegido por RLS.
   return { yo: defaultBodyProfile("yo"), clara: defaultBodyProfile("clara") };
 }
 
 function defaultBodyProfile(userKey) {
-  var isClara = (userKey === "clara");
-  var weight = isClara ? 63 : 96;
-  var height = isClara ? 170 : 165;
-  var age = isClara ? 29 : 30;
+  // Valores neutros de inicio: los datos corporales reales se introducen
+  // dentro de la sesión de cada usuario y no quedan publicados en el código.
+  var weight = 70;
+  var height = 165;
+  var age = 30;
   var activity = "moderado";
   return {
     weightKg: weight,
@@ -1074,26 +1650,16 @@ function defaultBodyProfile(userKey) {
 }
 
 var bodyProfileLog = loadBodyProfileLog();
-// Migración prudente: sustituye únicamente los antiguos valores de ejemplo,
-// nunca un peso que la persona haya introducido manualmente.
-(function migrateKnownPlaceholderProfiles() {
-  var yo = bodyProfileLog.yo;
-  var clara = bodyProfileLog.clara;
-  if (yo && Number(yo.weightKg) === 75 && Number(yo.heightCm) === 164) {
-    yo.weightKg = 96; yo.heightCm = 165; yo.age = 30;
-    yo.autoCalcMaintenance = true;
-    yo.customMaintenance = calculateMifflinMaintenance(96, 165, 30, yo.activity || "ligero");
-  }
-  if (clara && Number(clara.weightKg) === 68 && Number(clara.heightCm) === 170) {
-    clara.weightKg = 63; clara.heightCm = 170; clara.age = 29;
-    clara.autoCalcMaintenance = true;
-    clara.customMaintenance = calculateMifflinMaintenance(63, 170, 29, clara.activity || "moderado");
-  }
-  saveBodyProfileLog();
-})();
-
 function saveBodyProfileLog() {
-  try { localStorage.setItem(STORAGE_KEY_BODY_PROFILE_LOG, JSON.stringify(bodyProfileLog)); } catch (e) {}
+  var auth;
+  try { auth = getWorkoutAuthenticatedContext(); } catch (e) { return; }
+  var profileKey = auth.profileKey;
+  if (profileKey !== "yo" && profileKey !== "clara") return;
+  var data = bodyProfileLog[profileKey] || defaultBodyProfile(profileKey);
+  try { localStorage.setItem(STORAGE_KEY_BODY_PROFILE_LOG + "_" + auth.userId, JSON.stringify(data)); } catch (e) {}
+  persistWorkoutPersonalCloudRecord("workout_body_profile", data).catch(function(err) {
+    console.warn("No se pudo sincronizar el perfil corporal privado:", err && err.message ? err.message : err);
+  });
 }
 
 function getUserBodyProfile(userKey) {
@@ -1127,20 +1693,23 @@ function defaultDayNutritionRecord(goalMode, maintKcal) {
 }
 
 function loadNutritionLog() {
-  try {
-    var raw = localStorage.getItem(STORAGE_KEY_NUTRITION_LOG);
-    if (raw) {
-      var parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object") return parsed;
-    }
-  } catch (e) {}
+  // La alimentación se carga por cuenta tras autenticar; no precargamos
+  // el registro de la otra persona desde una clave local compartida.
   return { yo: {}, clara: {} };
 }
 
 var nutritionLog = loadNutritionLog();
 
 function saveNutritionLog() {
-  try { localStorage.setItem(STORAGE_KEY_NUTRITION_LOG, JSON.stringify(nutritionLog)); } catch (e) {}
+  var auth;
+  try { auth = getWorkoutAuthenticatedContext(); } catch (e) { return; }
+  var profileKey = auth.profileKey;
+  if (profileKey !== "yo" && profileKey !== "clara") return;
+  var data = nutritionLog[profileKey] || {};
+  try { localStorage.setItem(STORAGE_KEY_NUTRITION_LOG + "_" + auth.userId, JSON.stringify(data)); } catch (e) {}
+  persistWorkoutPersonalCloudRecord("workout_nutrition_log", data).catch(function(err) {
+    console.warn("No se pudo sincronizar el registro nutricional privado:", err && err.message ? err.message : err);
+  });
 }
 
 function getEffectiveMaintenanceForUser(userKey) {
@@ -1227,8 +1796,7 @@ function updateBodyProfileAndCalc(fromManualMaintInput) {
   var prof = getUserBodyProfile(currentUser);
   var wEl = document.getElementById("nut-weight-input");
   var hEl = document.getElementById("nut-height-input");
-  var aEl = document.getElementById("nut-age-input");
-  var actEl = document.getElementById("nut-activity-select");
+  var aEl = document.getElementById("nut-age-input");  var actEl = document.getElementById("nut-activity-select");
   var maintEl = document.getElementById("nut-maint-input");
   var watchEl = document.getElementById("nut-watch-input");
 
@@ -1297,7 +1865,9 @@ function autoFillFoodMacrosFromInput() {
   var match = findFoodReferenceMatch(foodText);
 
   if (!match) {
-    if (hintEl) hintEl.textContent = "Escribe un alimento (ej. manzana, pavo, avena, arroz, huevo...) y gramos: se autocompletará y podrás editarlo.";
+    if (hintEl) hintEl.textContent = normalizeSpanishText(foodText).trim() === "queso"
+      ? "Hay muchos tipos de queso y sus valores cambian mucho. Especifica fresco, curado, semicurado, mozzarella, Edam, etc., o busca el producto exacto."
+      : "Escribe un alimento (ej. berenjena, manzana, pavo, avena, arroz, huevo...) y gramos: se autocompletará y podrás editarlo.";
     return;
   }
 
@@ -1367,7 +1937,7 @@ async function searchFoodDatabase() {
   if (resultsEl) resultsEl.innerHTML = "";
   try {
     var url = "https://world.openfoodfacts.org/cgi/search.pl?search_terms=" +
-      encodeURIComponent(query) + "&search_simple=1&action=process&json=1&page_size=8&fields=product_name,brands,nutriments,quantity,code";
+      encodeURIComponent(query) + "&search_simple=1&action=process&json=1&page_size=12&fields=product_name,brands,nutriments,quantity,code";
     var response = await fetch(url, { headers: { "Accept": "application/json" } });
     if (!response.ok) throw new Error("HTTP " + response.status);
     var data = await response.json();
@@ -1394,6 +1964,78 @@ async function searchFoodDatabase() {
     if (hint) hint.textContent = "No se pudo consultar Open Food Facts ahora. Comprueba la conexión o introduce los datos de la etiqueta.";
     console.warn("Error consultando Open Food Facts:", err);
   }
+}
+
+
+var nutritionOcrLoadingPromise = null;
+
+function loadNutritionOcrLibrary() {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (nutritionOcrLoadingPromise) return nutritionOcrLoadingPromise;
+  nutritionOcrLoadingPromise = new Promise(function(resolve, reject) {
+    var script = document.createElement("script");
+    script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    script.onload = function() {
+      if (window.Tesseract) resolve(window.Tesseract);
+      else reject(new Error("No se pudo iniciar el lector OCR."));
+    };
+    script.onerror = function() {
+      nutritionOcrLoadingPromise = null;
+      reject(new Error("No se pudo descargar el lector OCR."));
+    };
+    document.head.appendChild(script);
+  });
+  return nutritionOcrLoadingPromise;
+}
+
+function extractNutritionValuesFromOcrText(textValue) {
+  var lines = String(textValue || "").split(/\r?\n/).map(function(x) {
+    return normalizeSpanishText(x).replace(/\s+/g, " ").trim();
+  }).filter(Boolean);
+  function findValue(pattern, unit) {
+    for (var i = 0; i < lines.length; i++) {
+      if (!pattern.test(lines[i])) continue;
+      var line = lines[i] + " " + (lines[i + 1] || "");
+      var re = unit === "kcal" ? /(\d+(?:[.,]\d+)?)\s*kcal\b/i : /(\d+(?:[.,]\d+)?)\s*g\b/i;
+      var match = line.match(re);
+      if (match) return parseFloat(match[1].replace(",", "."));
+    }
+    return null;
+  }
+  return {
+    kcal: findValue(/energia|valor energetico|kcal/, "kcal"),
+    protein: findValue(/proteinas?/, "g"),
+    carbs: findValue(/hidratos|carbohidratos/, "g"),
+    fat: findValue(/grasas?/, "g")
+  };
+}
+
+async function readNutritionLabelPhoto(input) {
+  var file = input && input.files ? input.files[0] : null;
+  var hint = document.getElementById("nut-autofill-hint");
+  if (!file) return;
+  if (!/^image\//.test(file.type || "")) {
+    if (hint) hint.textContent = "Selecciona una fotografía en formato de imagen.";
+    return;
+  }
+  if (hint) hint.textContent = "Leyendo la etiqueta de la fotografía… Puede tardar unos segundos.";
+  try {
+    var Tesseract = await loadNutritionOcrLibrary();
+    var result = await Tesseract.recognize(file, "spa");
+    var values = extractNutritionValuesFromOcrText(result && result.data ? result.data.text : "");
+    var fields = [["nut-food-kcal", values.kcal], ["nut-food-prot", values.protein], ["nut-food-carbs", values.carbs], ["nut-food-fat", values.fat]];
+    var filled = 0;
+    fields.forEach(function(pair) {
+      var el = document.getElementById(pair[0]);
+      if (el && pair[1] !== null && isFinite(pair[1])) { el.value = String(pair[1]); filled++; }
+    });
+    if (hint) hint.textContent = filled === 4
+      ? "He leído los cuatro valores. Comprueba que correspondan a 100 g/ml y revisa la etiqueta antes de añadir el alimento."
+      : "He podido leer " + filled + " de 4 valores. Completa o corrige manualmente los campos usando la etiqueta; no se añadirán datos inventados.";
+  } catch (err) {
+    console.warn("Error leyendo etiqueta nutricional:", err);
+    if (hint) hint.textContent = "No se pudo leer la fotografía. Puedes introducir manualmente los valores de la etiqueta.";
+  } finally { input.value = ""; }
 }
 
 function addMealFoodItem() {
@@ -1678,11 +2320,12 @@ function renderNutritionAndMealsSection() {
         "</div>" +
       "</div>" +
 
-      "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.75rem;\">" + modeButtonsHtml + "</div>" +
+      "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.35rem;\">" + modeButtonsHtml + "</div>" +
+      "<p style=\"font-size:0.7rem;color:var(--text-muted);margin-bottom:0.75rem;\">La base de mantenimiento es tu referencia. El objetivo diario cambia automáticamente según el programa elegido: mantenimiento, -400 kcal para pérdida o +300 kcal para masa.</p>" +
 
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.55rem; margin-bottom:0.75rem;\">" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
-          "<label style=\"font-size:0.74rem;\">Base mantenimiento (kcal):</label>" +
+          "<label style=\"font-size:0.74rem;\">Mantenimiento base (kcal, referencia fija):</label>" +
           "<input type=\"number\" id=\"nut-maint-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + tot.baseMaint + "\" min=\"800\" max=\"6000\" onchange=\"updateBodyProfileAndCalc(true)\">" +
         "</div>" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
@@ -1725,11 +2368,15 @@ function renderNutritionAndMealsSection() {
         "<input type=\"text\" id=\"nut-food-grams\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Cantidad (ej. 150 g)\" oninput=\"autoFillFoodMacrosFromInput()\" onchange=\"autoFillFoodMacrosFromInput()\">" +
       "</div>" +
 
-      "<div style=\"display:grid; grid-template-columns:minmax(0, 2fr) minmax(0, 1fr); gap:0.45rem; margin-bottom:0.45rem;\">" +
-        "<input type=\"text\" id=\"nut-food-name\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Alimento o plato (ej. manzana, pavo, avena...)\" oninput=\"autoFillFoodMacrosFromInput()\" onchange=\"autoFillFoodMacrosFromInput()\">" +
-      "<button type=\"button\" class=\"inv-btn-mini\" style=\"width:100%;margin:0.2rem 0 0.55rem;padding:0.55rem;\" onclick=\"searchFoodDatabase()\">🔎 Buscar producto en Open Food Facts</button>" +
-      "<div id=\"nut-food-search-results\" style=\"margin-bottom:0.55rem;\"></div>" +
-        "<input type=\"number\" id=\"nut-food-kcal\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" placeholder=\"Kcal\" min=\"0\" step=\"1\">" +
+      "<div style=\"display:grid;grid-template-columns:minmax(0,1fr);gap:0.45rem;margin-bottom:0.45rem;\">" +
+        "<input type=\"text\" id=\"nut-food-name\" class=\"profile-input\" style=\"width:100%;min-width:0;box-sizing:border-box;\" placeholder=\"Alimento o plato (ej. berenjena, queso fresco, avena...)\" oninput=\"autoFillFoodMacrosFromInput()\" onchange=\"autoFillFoodMacrosFromInput()\">" +
+        "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:0.45rem;\">" +
+          "<button type=\"button\" class=\"inv-btn-mini\" style=\"width:100%;padding:0.55rem;\" onclick=\"searchFoodDatabase()\">🔎 Buscar en Open Food Facts</button>" +
+          "<label for=\"nut-label-photo\" class=\"inv-btn-mini\" style=\"display:block;text-align:center;width:100%;padding:0.55rem;cursor:pointer;\">📷 Leer etiqueta con foto</label>" +
+        "</div>" +
+        "<input id=\"nut-label-photo\" type=\"file\" accept=\"image/*\" capture=\"environment\" style=\"display:none;\" onchange=\"readNutritionLabelPhoto(this)\">" +
+        "<div id=\"nut-food-search-results\" style=\"margin-bottom:0.25rem;\"></div>" +
+        "<input type=\"number\" id=\"nut-food-kcal\" class=\"profile-input\" style=\"width:100%;min-width:0;box-sizing:border-box;\" placeholder=\"Kcal\" min=\"0\" step=\"1\">" +
       "</div>" +
 
       "<div style=\"display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:0.45rem; margin-bottom:0.6rem;\">" +
@@ -2048,8 +2695,7 @@ function recordSessionLoadsForProgress(userKey, zoneName, statusText, dateStr) {
     workoutProgressLoads[profileKey].length = 100;
   }
 
-  saveWorkoutProgressLoads();
-  return summaryText;
+  saveWorkoutProgressLoads();  return summaryText;
 }
 
 function getWorkoutProgressLoadsReport(userKey) {
@@ -2215,6 +2861,8 @@ function buildMonthlySummaryFromWeeks() {
 
   for (var i = 0; i < keys.length; i++) {
     var w = weeksObj[keys[i]];
+    // Las semanas creadas al abrir el reto sin entrenamientos no cuentan como empate.
+    if ((Number(w.yoPts) || 0) <= 0 && (Number(w.claraPts) || 0) <= 0) continue;
     var mKey = w.monthKey || "general";
     if (!monthsMap[mKey]) {
       monthsMap[mKey] = {
@@ -2253,12 +2901,41 @@ function buildMonthlySummaryFromWeeks() {
 function deleteDuelHistoryEntry(idx) {
   if (!Array.isArray(workoutDuelState.history)) return;
   if (idx < 0 || idx >= workoutDuelState.history.length) return;
+  var entry = workoutDuelState.history[idx];
+  if (!entry) return;
+  var whoLabel = entry.who || "este perfil";
+  var points = Math.max(0, Number(entry.pts) || 0);
+  if (!window.confirm("Se eliminará este registro de " + whoLabel + " y se descontarán sus " + points + " puntos del marcador y de la semana correspondiente. ¿Continuar?")) return;
+
+  var key = entry.who === "Clara" ? "clara" : "yo";
+  workoutDuelState[key === "clara" ? "claraPts" : "yoPts"] = Math.max(0, (Number(workoutDuelState[key === "clara" ? "claraPts" : "yoPts"]) || 0) - points);
+
+  var weekKey = entry.weekKey || "";
+  if (!weekKey && entry.dateKey && /^\d{4}-\d{2}-\d{2}$/.test(entry.dateKey)) {
+    var dateBits = entry.dateKey.split("-");
+    weekKey = getISOWeekInfo(new Date(Number(dateBits[0]), Number(dateBits[1]) - 1, Number(dateBits[2]))).key;
+  }
+  if (!weekKey) {
+    var dateParts = String(entry.date || "").split("/");
+    if (dateParts.length === 3) {
+      var entryDate = new Date(Number(dateParts[2]), Number(dateParts[1]) - 1, Number(dateParts[0]));
+      if (!isNaN(entryDate.getTime())) weekKey = getISOWeekInfo(entryDate).key;
+    }
+  }
+  var bucket = weekKey && workoutDuelState.weeks ? workoutDuelState.weeks[weekKey] : null;
+  if (bucket) {
+    var field = key === "clara" ? "claraPts" : "yoPts";
+    bucket[field] = Math.max(0, (Number(bucket[field]) || 0) - points);
+    bucket.winner = computeWeekWinnerLabel(bucket.yoPts, bucket.claraPts);
+  }
+
   workoutDuelState.history.splice(idx, 1);
   saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
 function clearDuelHistoryOnly() {
+  if (!window.confirm("Se borrarán solo las líneas del historial. Los puntos totales y los resultados semanales/mensuales NO cambiarán. ¿Continuar?")) return;
   workoutDuelState.history = [];
   saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
@@ -2279,9 +2956,12 @@ function renderWorkoutDuelSection() {
   if (d.yoPts > d.claraPts) leaderText = "Genesys por delante 🔥 (+" + (d.yoPts - d.claraPts) + " pts)";
   else if (d.claraPts > d.yoPts) leaderText = "Clara por delante 💪 (+" + (d.claraPts - d.yoPts) + " pts)";
 
-  var weekKeys = Object.keys(d.weeks || {}).sort().reverse();
+  var weekKeys = Object.keys(d.weeks || {}).filter(function(wkKey) {
+    var wk = d.weeks[wkKey] || {};
+    return (Number(wk.yoPts) || 0) > 0 || (Number(wk.claraPts) || 0) > 0;
+  }).sort().reverse();
   var weeksHtml = weekKeys.length === 0
-    ? "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Aún no hay semanas registradas.</p>"
+    ? "<p style=\"font-size:0.76rem; color:var(--text-muted); margin-top:0.4rem;\">Aún no hay semanas con sesiones puntuadas.</p>"
     : weekKeys.slice(0, 10).map(function(wkKey) {
         var wk = d.weeks[wkKey];
         var wLabel = computeWeekWinnerLabel(wk.yoPts, wk.claraPts);
@@ -2313,7 +2993,7 @@ function renderWorkoutDuelSection() {
                    "<span><b>" + escapeAttr(entry.who) + "</b> · " + escapeAttr(entry.action) + "</span>" +
                    "<span style=\"display:flex; align-items:center; gap:0.45rem;\">" +
                      "<span>+" + entry.pts + " pts · " + escapeAttr(entry.date) + "</span>" +
-                     "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" title=\"Borrar entrada\" onclick=\"deleteDuelHistoryEntry(" + idx + ")\">✕</button>" +
+                     "<button class=\"inv-btn-mini\" style=\"font-size:0.68rem; color:#f87171;\" title=\"Eliminar registro y descontar puntos\" onclick=\"deleteDuelHistoryEntry(" + idx + ")\">✕</button>" +
                    "</span>" +
                  "</div>" +
                "</div>";
@@ -2341,8 +3021,8 @@ function renderWorkoutDuelSection() {
       "<div style=\"margin-top:0.75rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap;\">" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"syncAllWorkoutCloud(true)\">🔄 Sincronizar nube</button>" +
         "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetWorkoutStreaksOnly()\">🔥 Reiniciar racha</button>" +
-        "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"clearDuelHistoryOnly()\">🧹 Limpiar historial</button>" +
-        "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetWorkoutDuel()\">🔄 Reiniciar marcador</button>" +
+        "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"clearDuelHistoryOnly()\">🧹 Borrar solo historial</button>" +
+        "<button class=\"btn-secondary\" style=\"font-size:0.72rem;\" onclick=\"resetWorkoutDuel()\">🔄 Borrar reto completo</button>" +
       "</div>" +
     "</div>" +
 
@@ -2362,13 +3042,11 @@ function renderWorkoutDuelSection() {
     "</div>";
 }
 
-function awardAutomaticDuelPointsForSession(userKey, statusText, extraStreakBonus) {
+function awardAutomaticDuelPointsForSession(userKey, statusText, deferCloudSave) {
   var whoName = (userKey === "clara") ? "Clara" : "Genesys";
   var pts = 15;
   if (statusText.indexOf("Excelente") !== -1) pts = 20;
-  else if (statusText.indexOf("Molestia") !== -1) pts = 12;
-
-  if (extraStreakBonus) pts += 10;
+  else if (statusText.indexOf("Molestia") !== -1) pts = 10;
 
   var wkInfo = getISOWeekInfo(new Date());
   var bucket = ensureWeekBucketInDuel(wkInfo);
@@ -2382,25 +3060,32 @@ function awardAutomaticDuelPointsForSession(userKey, statusText, extraStreakBonu
   }
   bucket.winner = computeWeekWinnerLabel(bucket.yoPts, bucket.claraPts);
 
-  var actionText = "Sesión registrada (" + statusText + ")" + (extraStreakBonus ? " + Bonificación Racha Semanal (+10)" : "");
-
+  var now = new Date();
   workoutDuelState.history.unshift({
+    id: "duel_" + userKey + "_" + now.getTime(),
     who: whoName,
-    action: actionText,
+    userKey: userKey,
+    action: "Sesión registrada (" + statusText + ")",
     pts: pts,
-    date: new Date().toLocaleDateString("es-ES")
+    date: now.toLocaleDateString("es-ES"),
+    dateKey: getTodayDateKey(),
+    weekKey: wkInfo.key
   });
-  saveWorkoutDuelState(false);
+  if (!deferCloudSave) saveWorkoutDuelState(false);
+  return pts;
 }
 
 function resetWorkoutDuel() {
+  if (!window.confirm("Esto borrará el marcador, los resultados semanales y el historial del reto de ambos perfiles. ¿Continuar?")) return;
   workoutDuelState = { yoPts: 0, claraPts: 0, history: [], weeks: {}, updatedAt: Date.now() };
   saveWorkoutDuelState(true);
   renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
 }
 
 function switchWorkoutSubTab(tabKey) {
+  if (tabKey !== "rutina" && tabKey !== "nutricion" && tabKey !== "duelo") return;
   currentWorkoutSubTab = tabKey;
+  try { localStorage.setItem(STORAGE_KEY_WORKOUT_SUBTAB, tabKey); } catch (e) {}
   if (tabKey === "duelo") {
     syncAllWorkoutCloud(true);
   }
@@ -2524,7 +3209,7 @@ function renderClaraWorkoutModule(container) {
     var ex = generatedExercises[j];
     var isDone = !!checkedExercises[ex.id];
     var savedW = workoutUserWeights[ex.id] || ex.defaultWeight || "";
-    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other");
+    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other", ex.name);
 
     html += '<div class="exercise-card" style="' + (isDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
@@ -2629,7 +3314,7 @@ function renderGenesysWorkoutModule(container) {
     var ex = generatedExercises[j];
     var isDone = !!checkedExercises[ex.id];
     var savedW = workoutUserWeights[ex.id] || ex.defaultWeight || "";
-    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other");
+    var svgAnim = getExerciseVisualAnimationSVG(ex.exType || "other", ex.name);
 
     html += '<div class="exercise-card" style="' + (isDone ? 'opacity:0.65; border-color:#10b981;' : '') + '">' +
               '<div class="ex-header">' +
@@ -2685,7 +3370,7 @@ function togglePinDirect(userKey, pinId, num) {
   if (nextState) toggledPins[profileKey][pinId] = true;
   else delete toggledPins[profileKey][pinId];
 
-  saveToggledPins(false);
+  saveToggledPins(true);
 
   var cardEl = document.getElementById("trn-pin-card-" + pinId);
   var pInfo = getMotivationalPinInfo(profileKey, num || 1);
@@ -2724,50 +3409,154 @@ function switchWorkoutLocation(loc) {
   renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
 }
 
-function hasSessionLoggedTodayForCurrentUser() {
-  var todayStr = new Date().toLocaleDateString("es-ES");
-  var list = Array.isArray(historyData) ? historyData : [];
-  for (var i = 0; i < list.length; i++) {
-    var item = list[i];
-    if (item && item.user === currentUser && item.date === todayStr) {
-      return true;
+function getActiveWorkoutUserKey() {
+  var context = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext()
+    : null;
+  var key = (context && context.profileKey) || ((typeof window !== "undefined") ? window.currentUser : null);
+  return key === "clara" ? "clara" : "yo";
+}
+
+var isRegisteringWorkoutSession = false;
+
+function hasSessionLoggedTodayForCurrentUser(userKey) {
+  var todayKey = getTodayDateKey();
+  var profileKey = (userKey === "clara") ? "clara" : "yo";
+  var duelHistory = (workoutDuelState && Array.isArray(workoutDuelState.history)) ? workoutDuelState.history : [];
+  for (var i = 0; i < duelHistory.length; i++) {
+    var duelItem = duelHistory[i];
+    if (duelItem && duelItem.userKey === profileKey && duelItem.dateKey === todayKey) return true;
+  }
+  if (typeof historyData !== "undefined" && Array.isArray(historyData)) {
+    var todayStr = new Date().toLocaleDateString("es-ES");
+    for (var j = 0; j < historyData.length; j++) {
+      var item = historyData[j];
+      if (item && (item.user === profileKey || item.profileKey === profileKey) &&
+          (item.date === todayStr || item.dateKey === todayKey)) return true;
     }
   }
   return false;
 }
 
-function logWorkoutSession(statusText) {
-  if (hasSessionLoggedTodayForCurrentUser()) {
-    var whoLabel = (currentUser === "clara") ? "Clara" : "Genesys";
-    var ok = window.confirm(whoLabel + " ya tiene una sesión registrada hoy. ¿Seguro que quieres registrar otra sesión hoy?");
+async function logWorkoutSession(statusText) {
+  if (isRegisteringWorkoutSession) {
+    alert("La sesión se está registrando. Espera a que termine para evitar un doble registro.");
+    return;
+  }
+
+  var profileKey = getActiveWorkoutUserKey();
+  var whoLabel = profileKey === "clara" ? "Clara" : "Genesys";
+  var authContext;
+  try {
+    authContext = getWorkoutAuthenticatedContext();
+    if (authContext.profileKey && authContext.profileKey !== profileKey) {
+      throw new Error("El perfil visible no coincide con la cuenta autenticada. Cierra sesión y vuelve a entrar con el perfil correcto.");
+    }
+  } catch (authErr) {
+    alert("No se puede registrar el entrenamiento: " + authErr.message);
+    return;
+  }
+
+  if (hasSessionLoggedTodayForCurrentUser(profileKey)) {
+    var ok = window.confirm(whoLabel + " ya tiene una sesión registrada hoy. ¿Confirmas que quieres registrar una segunda sesión de entrenamiento hoy?");
     if (!ok) return;
   }
 
+  isRegisteringWorkoutSession = true;
+  var buttons = document.querySelectorAll(".feedback-btns button");
+  buttons.forEach(function(btn) { btn.disabled = true; });
+
+  var previous = {
+    streakTracker: cloneWorkoutState(streakTracker),
+    toggledPins: cloneWorkoutState(toggledPins),
+    workoutDuelState: cloneWorkoutState(workoutDuelState),
+    workoutProgressLoads: cloneWorkoutState(workoutProgressLoads),
+    checkedExercises: cloneWorkoutState(checkedExercises)
+  };
+  var cloudSaved = [];
   var dateStr = new Date().toLocaleDateString("es-ES");
-  var zoneName = (currentUser === "clara")
+  var dateKey = getTodayDateKey();
+  var zoneName = (profileKey === "clara")
     ? ((currentWorkoutLocation === "casa") ? "En Casa (Clara)" : "Gimnasio (Clara)")
     : "En Casa (Genesys)";
 
-  var loadsSummary = recordSessionLoadsForProgress(currentUser, zoneName, statusText, dateStr);
-  var streakRes = registerSessionInWeeklyStreak(currentUser);
-  var unlockedPinNum = unlockNextAutomaticPin(currentUser);
-  awardAutomaticDuelPointsForSession(currentUser, statusText, streakRes.bonusAwarded);
+  try {
+    var loadsSummary = recordSessionLoadsForProgress(profileKey, zoneName, statusText, dateStr);
+    var streakRes = registerSessionInWeeklyStreak(profileKey, true);
+    var unlockedPinNum = unlockNextAutomaticPin(profileKey, true);
+    var pointsAwarded = awardAutomaticDuelPointsForSession(profileKey, statusText, true);
 
-  var titleText = "Sesión Entreno · " + zoneName + " (" + statusText + ")";
-  var detailsParts = ["Racha semanal: " + streakRes.state.weeklySessions + "/" + WEEKLY_GOAL_SESSIONS + " (total " + streakRes.state.currentStreak + ")"];
-  if (unlockedPinNum) detailsParts.push("Pin #" + unlockedPinNum + " desbloqueado");
-  if (loadsSummary && loadsSummary !== "Sin carga anotada") detailsParts.push("Cargas: " + loadsSummary);
+    // Cada escritura se espera y se confirma. La política RLS exige user_id = auth.uid().
+    await saveWorkoutStreakTracker(false, true);
+    cloudSaved.push("streaks");
+    await saveToggledPins(false, true);
+    cloudSaved.push("pins");
+    await saveWorkoutDuelState(false, true);
+    cloudSaved.push("duel");
 
-  historyData.unshift({
-    id: Date.now() + "_" + Math.floor(Math.random() * 1000),
-    user: currentUser,
-    date: dateStr,
-    title: titleText,
-    details: detailsParts.join(" · ")
-  });
-  saveHistoryData();
+    // Historial general es accesorio: el historial del reto ya contiene la sesión.
+    if (typeof historyData !== "undefined" && Array.isArray(historyData)) {
+      historyData.unshift({
+        id: "workout_" + profileKey + "_" + dateKey + "_" + Date.now(),
+        user: profileKey,
+        date: dateStr,
+        dateKey: dateKey,
+        title: "Sesión Entreno · " + zoneName + " (" + statusText + ")",
+        details: "Racha semanal: " + streakRes.state.weeklySessions + "/" + WEEKLY_GOAL_SESSIONS +
+          " (total " + streakRes.state.currentStreak + ") · " + pointsAwarded + " puntos" +
+          (unlockedPinNum ? " · Pin #" + unlockedPinNum + " desbloqueado" : "") +
+          (loadsSummary && loadsSummary !== "Sin carga anotada" ? " · Cargas: " + loadsSummary : "")
+      });
+      if (typeof saveHistoryData === "function") saveHistoryData();
+    }
 
-  renderHistory();
-  renderProgressSection();
-  renderWorkoutSubmodules(document.getElementById('seccion-dinamica'));
+    // Solo se limpian las marcas después de confirmar las tres escrituras en Supabase.
+    checkedExercises = {};
+    saveCheckedExercises();
+
+    if (typeof renderHistory === "function") renderHistory();
+    if (typeof renderProgressSection === "function") renderProgressSection();
+    renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
+    alert("Sesión de " + whoLabel + " guardada y confirmada en la nube. Se han sumado " + pointsAwarded + " puntos a su marcador.");
+  } catch (err) {
+    console.error("Error registrando la sesión de entrenamiento:", err);
+
+    // Si alguna escritura anterior ya se confirmó y otra falló, intentamos revertir
+    // esas filas a la instantánea anterior antes de informar del fallo.
+    try {
+      for (var i = cloudSaved.length - 1; i >= 0; i--) {
+        var savedType = cloudSaved[i];
+        if (savedType === "duel") {
+          workoutDuelState = cloneWorkoutState(previous.workoutDuelState);
+          await saveWorkoutDuelState(true, true);
+        } else if (savedType === "pins") {
+          toggledPins = cloneWorkoutState(previous.toggledPins);
+          await saveToggledPins(true, true);
+        } else if (savedType === "streaks") {
+          streakTracker = cloneWorkoutState(previous.streakTracker);
+          await saveWorkoutStreakTracker(true, true);
+        }
+      }
+    } catch (rollbackErr) {
+      console.error("No se pudo completar la reversión de la sesión en Supabase:", rollbackErr);
+    }
+
+    streakTracker = previous.streakTracker;
+    toggledPins = previous.toggledPins;
+    workoutDuelState = previous.workoutDuelState;
+    workoutProgressLoads = previous.workoutProgressLoads;
+    checkedExercises = previous.checkedExercises;
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY_WORKOUT_PROGRESS_LOADS, JSON.stringify(workoutProgressLoads)); } catch (e) {}
+    saveCheckedExercises();
+
+    var detail = err && err.message ? err.message : String(err || "Error desconocido");
+    alert("No se ha guardado la sesión en la nube. No se han sumado puntos y se conservan los ejercicios marcados. Detalle: " + detail);
+    renderWorkoutSubmodules(document.getElementById("seccion-dinamica"));
+  } finally {
+    isRegisteringWorkoutSession = false;
+    document.querySelectorAll(".feedback-btns button").forEach(function(btn) { btn.disabled = false; });
+  }
 }
