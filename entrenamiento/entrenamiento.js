@@ -828,23 +828,40 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
   var key = "";
   var rules = [
     { key: "deadbug", re: /dead bug|bicho muerto/, title: "Dead Bug · extensión contralateral", muscles: "Transverso abdominal, recto abdominal y oblicuos.", cue: "Extiende el brazo y la pierna contrarios sin despegar la zona lumbar.", accent: "#fb7185" },
-    { key: "vacuum", re: /vacio abdominal|stomach vacuum|control de faja profunda/, title: "Vacío abdominal · control del transverso", muscles: "Transverso abdominal y musculatura profunda de la faja.", cue: "Exhala y recoge suavemente el abdomen; evita forzar la apnea.", accent: "#fb7185" },
+    { key: "vacuum", re: /vacio abdominal|stomach vacuum|control de faja profunda|respiracion diafragmatica/, title: "Vacío abdominal · control del transverso", muscles: "Transverso abdominal y musculatura profunda de la faja.", cue: "Exhala y recoge suavemente el abdomen; evita forzar la apnea.", accent: "#fb7185" },
     { key: "bird_dog", re: /bird.?dog|perro de caza/, title: "Bird-Dog · estabilidad cruzada", muscles: "Multífidos, transverso abdominal y glúteo mayor.", cue: "Alarga brazo y pierna contrarios manteniendo la pelvis quieta.", accent: "#fb7185" },
+    { key: "mobility", re: /thread the needle|rotacion toracica en cuadrupedia/, title: "Rotación torácica · movilidad en cuadrupedia", muscles: "Columna torácica, hombro y musculatura estabilizadora.", cue: "Rota desde el tronco con la pelvis estable y sin forzar el cuello.", accent: "#fb7185" },
     { key: "pallof", re: /pallof|anti.?rotacion/, title: "Press Pallof · resistencia a la rotación", muscles: "Oblicuos, transverso abdominal y glúteo medio.", cue: "Empuja la banda al frente sin girar el tronco.", accent: "#fb7185" },
+    { key: "crawl", re: /bear crawl|gateo del oso|crab walk|caminata del cangrejo|bear hold|cuadrupedia.*rodillas/, title: "Gateo · coordinación en cuadrupedia", muscles: "Hombros, abdomen, glúteos y cuádriceps.", cue: "Avanza con apoyos alternos manteniendo la pelvis estable.", accent: "#fb7185" },
+    { key: "mountain_climber", re: /mountain climber|escalador/, title: "Mountain Climber · rodillas al pecho", muscles: "Abdominales, flexores de cadera y hombros.", cue: "Alterna las rodillas sin hundir la zona lumbar.", accent: "#fb7185" },
     { key: "plank", re: /plancha|plank|body saw|shoulder tap/, title: "Plancha · estabilidad del tronco", muscles: "Abdominales, glúteos y estabilizadores del hombro.", cue: "Mantén cabeza, tronco y pelvis alineados.", accent: "#fb7185" },
-    { key: "pushup", re: /flexion|push.?up|lagartija|fondos en suelo|fondos entre sillas/, title: "Flexión · empuje horizontal", muscles: "Pectoral, tríceps y deltoides anterior.", cue: "Baja el pecho con el cuerpo alineado y empuja el suelo.", accent: "#fb7185" },
-    { key: "chest_press", re: /press.*pecho|chest press|apertura|peck.?deck|cruce de polea|press svend|floor fly/, title: "Press de pecho · empuje horizontal", muscles: "Pectoral mayor, tríceps y deltoides anterior.", cue: "Lleva las manos al frente a la altura del pecho; no hacia arriba.", accent: "#fb7185" },
-    { key: "overhead_press", re: /press militar|press de hombro|shoulder press|arnold press|push press|thruster/, title: "Press vertical · empuje sobre la cabeza", muscles: "Deltoides, tríceps y zona media.", cue: "Empuja sobre la cabeza manteniendo las costillas controladas.", accent: "#fb7185" },
-    { key: "lateral_raise", re: /elevacion.*lateral|lateral raise|vuelos laterales|elevacion.*frontal|front raise|elevaciones en .y.|elevaciones en .w./, title: "Elevación · control del hombro", muscles: "Deltoides y estabilizadores escapulares.", cue: "Eleva los brazos sin impulso y controla la bajada.", accent: "#fb7185" },
-    { key: "biceps", re: /curl|biceps|supinacion de antebrazo/, title: "Curl · flexión del codo", muscles: "Bíceps y musculatura flexora del antebrazo.", cue: "Flexiona el codo sin balancear el tronco.", accent: "#fb7185" },
+    { key: "burpee", re: /burpee/, title: "Burpee adaptado · suelo y vuelta a la posición", muscles: "Piernas, glúteos, pecho y hombros.", cue: "Apoya las manos, lleva los pies atrás con control y vuelve a incorporarte.", accent: "#fb7185" },
+    { key: "dip", re: /dip machine|fondos en maquina|fondos entre barras|fondos en paralelas/, title: "Fondos · extensión de codo", muscles: "Tríceps, pectoral y deltoides anterior.", cue: "Desciende flexionando los codos y empuja sin encoger los hombros.", accent: "#fb7185" },
+    { key: "pushup", re: /flexiones|flexion de brazos|push.?up|lagartija|fondos en suelo|fondos entre sillas/, title: "Flexión · empuje horizontal", muscles: "Pectoral, tríceps y deltoides anterior.", cue: "Baja el pecho con el cuerpo alineado y empuja el suelo.", accent: "#fb7185" },
+    { key: "chest_press", re: /press.*pecho|press inclinado|press declinado|chest press|apertura|peck.?deck|cruce de polea|press svend|floor fly/, title: "Press de pecho · empuje horizontal", muscles: "Pectoral mayor, tríceps y deltoides anterior.", cue: "Lleva las manos al frente a la altura del pecho; no hacia arriba.", accent: "#fb7185" },
+    { key: "pullover", re: /pull.?over|pullover/, title: "Pull-over · extensión de hombro", muscles: "Dorsal ancho, pectoral y serrato anterior.", cue: "Lleva los brazos en arco sobre la cabeza y vuelve con control.", accent: "#fb7185" },
+    { key: "overhead_press", re: /press militar|press de hombro|shoulder press|arnold|landmine|push press|clean.?and.?press|cargada y empuje|thruster/, title: "Press vertical · empuje sobre la cabeza", muscles: "Deltoides, tríceps y zona media.", cue: "Empuja sobre la cabeza manteniendo las costillas controladas.", accent: "#fb7185" },
+    { key: "lateral_raise", re: /elevacion.*lateral|lateral raise|vuelos laterales|elevacion.*frontal|front raise|elevaciones en .y.|elevaciones en .w.|scaption|circulos de brazos|press cubano|w.?press/, title: "Elevación · control del hombro", muscles: "Deltoides y estabilizadores escapulares.", cue: "Eleva los brazos sin impulso y controla la bajada.", accent: "#fb7185" },
+    { key: "wall_slide", re: /wall slide|deslizamiento.*pared|antebrazos en pared/, title: "Deslizamiento en pared · control escapular", muscles: "Serrato anterior, trapecio inferior y deltoides.", cue: "Desliza los brazos por la pared sin arquear la espalda.", accent: "#fb7185" },
+    { key: "cuff", re: /rotacion externa|rotacion interna|manguito|rotator|band.*pull.?apart|pajaros|reverse fly|rear delt/, title: "Rotación y apertura · control escapular", muscles: "Manguito rotador, deltoides posterior y romboides.", cue: "Mueve el hombro con el codo controlado y sin girar el tronco.", accent: "#fb7185" },
     { key: "triceps", re: /triceps|press frances|extension.*codo|extension de brazo/, title: "Extensión · trabajo de tríceps", muscles: "Tríceps braquial.", cue: "Extiende el codo manteniendo estable el brazo.", accent: "#fb7185" },
+    { key: "leg_machine", re: /curl femoral|leg curl|extension.*cuadriceps|leg extension|pantorrilla|calf raise|elevacion de talones|abduccion de cadera|aduccion de cadera/, title: "Pierna en máquina · recorrido controlado", muscles: "Cuádriceps, isquiotibiales o gemelos según el ejercicio.", cue: "Mueve la articulación objetivo y controla el retorno.", accent: "#fb7185" },
+    { key: "biceps", re: /curl|biceps|supinacion de antebrazo/, title: "Curl · flexión controlada del codo", muscles: "Bíceps y musculatura flexora del antebrazo.", cue: "Flexiona el codo sin balancear el tronco.", accent: "#fb7185" },
     { key: "pulldown", re: /jalon|pulldown|pull.?down|dominada|traccion descendente|ski erg/, title: "Tracción vertical · espalda", muscles: "Dorsal ancho, bíceps y musculatura escapular.", cue: "Lleva los codos hacia las costillas y controla el regreso.", accent: "#fb7185" },
-    { key: "row", re: /remo|row|face pull|remo alto|encogimiento|retraccion escapular/, title: "Remo · tracción horizontal", muscles: "Dorsal ancho, romboides y deltoides posterior.", cue: "Lleva los codos atrás y junta las escápulas sin encorvarte.", accent: "#fb7185" },
-    { key: "squat", re: /sentadilla|squat|wall ball/, title: "Sentadilla · flexión de cadera y rodillas", muscles: "Cuádriceps, glúteos e isquiotibiales.", cue: "Baja entre las caderas y mantén las rodillas alineadas.", accent: "#fb7185" },
+    { key: "row", re: /remo|row|face pull|remo alto|encogimiento|retraccion escapular|arrastre de toalla|arrastre/, title: "Remo · tracción horizontal", muscles: "Dorsal ancho, romboides y deltoides posterior.", cue: "Lleva los codos atrás y junta las escápulas sin encorvarte.", accent: "#fb7185" },
+    { key: "snatch", re: /snatch|arrancada unilateral/, title: "Arrancada ligera · extensión y recepción", muscles: "Glúteos, hombros y musculatura estabilizadora.", cue: "Extiende la cadera y guía la carga cerca del cuerpo.", accent: "#fb7185" },
     { key: "hinge", re: /peso muerto|deadlift|bisagra|rumano|romanian|good morning/, title: "Bisagra · extensión de cadera", muscles: "Glúteos, isquiotibiales y espalda estabilizadora.", cue: "Lleva la cadera atrás con la espalda neutra y la carga cerca.", accent: "#fb7185" },
-    { key: "lunge", re: /zancada|lunge|split squat|sentadilla bulgara|step.?up/, title: "Zancada · apoyo escalonado", muscles: "Glúteos y cuádriceps de la pierna de apoyo.", cue: "Desciende recto manteniendo el pie y la rodilla estables.", accent: "#fb7185" },
-    { key: "bridge", re: /puente de gluteos|glute bridge|hip thrust|patada de gluteo/, title: "Puente · extensión de cadera", muscles: "Glúteo mayor e isquiotibiales.", cue: "Eleva la pelvis apretando glúteos sin arquear la espalda.", accent: "#fb7185" },
-    { key: "leg_machine", re: /extension de cuadriceps|leg extension|curl femoral|leg curl|pantorrilla|calf raise|elevacion de talones|abduccion de cadera|aduccion de cadera/, title: "Trabajo de pierna · recorrido controlado", muscles: "Cuádriceps, isquiotibiales o gemelos según el ejercicio.", cue: "Mueve la articulación objetivo y controla el retorno.", accent: "#fb7185" },
+    { key: "lunge", re: /zancada|lunge|split squat|sentadilla bulgara|step.?up|monster walk|caminata lateral con banda/, title: "Zancada y paso lateral · apoyo estable", muscles: "Glúteos y cuádriceps de la pierna de apoyo.", cue: "Mantén el pie y la rodilla alineados mientras cambias el apoyo.", accent: "#fb7185" },
+    { key: "leg_press", re: /prensa de piernas|leg press/, title: "Prensa de piernas · empuje de plataforma", muscles: "Cuádriceps y glúteo mayor.", cue: "Extiende las piernas sin bloquear las rodillas y controla el regreso.", accent: "#fb7185" },
+    { key: "squat", re: /sentadilla|squat|wall sit|wall ball/, title: "Sentadilla · flexión de cadera y rodillas", muscles: "Cuádriceps, glúteos e isquiotibiales.", cue: "Baja entre las caderas y mantén las rodillas alineadas.", accent: "#fb7185" },
+    { key: "bridge", re: /puente de gluteo|glute bridge|hip thrust|patada de gluteo|frog pump/, title: "Puente · extensión de cadera", muscles: "Glúteo mayor e isquiotibiales.", cue: "Eleva la pelvis apretando glúteos sin arquear la espalda.", accent: "#fb7185" },
+    { key: "jumping_jack", re: /jumping jack|step jack/, title: "Step Jack · apertura alterna", muscles: "Deltoides, glúteos y abductores de cadera.", cue: "Abre un pie cada vez y coordina los brazos sin impacto.", accent: "#fb7185" },
+    { key: "high_knee", re: /high knee|rodillas altas|marcha rapida/, title: "Marcha alta · rodillas alternas", muscles: "Flexores de cadera, cuádriceps y zona media.", cue: "Eleva una rodilla cada vez manteniendo el tronco erguido.", accent: "#fb7185" },
+    { key: "skater", re: /skater|patinador/, title: "Patinador lateral · apoyo unilateral", muscles: "Glúteos, cuádriceps y abductores.", cue: "Desplázate de lado con pasos controlados y rodilla alineada.", accent: "#fb7185" },
+    { key: "boxing", re: /shadow boxing|boxeo de sombra|golpes de velocidad|band punches/, title: "Golpeo · rotación controlada", muscles: "Hombros, brazos y zona media.", cue: "Alterna golpes sin bloquear el codo ni girar bruscamente.", accent: "#fb7185" },
+    { key: "wall_drive", re: /wall drive|empujar pared|empuje de trineo/, title: "Empuje inclinado · fuerza de piernas", muscles: "Glúteos, cuádriceps, hombros y core.", cue: "Inclina el cuerpo como una pieza y empuja desde las piernas.", accent: "#fb7185" },
+    { key: "floor_transition", re: /transicion.*suelo|levantarse del suelo/, title: "Transición suelo a de pie · control del tronco", muscles: "Piernas, glúteos y estabilizadores abdominales.", cue: "Apóyate y levántate sin impulso lumbar.", accent: "#fb7185" },
+    { key: "pulldown", re: /jalon|pulldown|pull.?down|dominada|traccion descendente|ski erg/, title: "Tracción vertical · espalda", muscles: "Dorsal ancho, bíceps y musculatura escapular.", cue: "Lleva los codos hacia las costillas y controla el regreso.", accent: "#fb7185" },
     { key: "carry", re: /paseo|carry|caminar|farmer|suitcase/, title: "Transporte · marcha estable", muscles: "Agarre, trapecio y musculatura estabilizadora del tronco.", cue: "Camina erguida, con pasos controlados y sin inclinarte.", accent: "#fb7185" }
   ];
   for (var ri = 0; ri < rules.length; ri++) {
@@ -983,6 +1000,89 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
     }
   };
   if (key === "plank" && /pallof|anti.?rotacion/.test(label)) key = "pallof";
+  keyFigures.pullover = function() {
+    body = '<circle cx="27" cy="69" r="7" fill="' + skin + '"/><path d="M22 65 Q23 57 31 61 L34 68Z" fill="#252b38"/><path d="M35 72 L86 75 L111 65" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M37 72 L86 75" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M50 72 L44 96 M109 67 L130 84 L145 97" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M50 72 L44 45 L58 25" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M50 72 L44 45 L58 25;M50 72 L72 53 L92 45;M50 72 L44 45 L58 25" dur="2.3s" repeatCount="indefinite"/></path><circle cx="58" cy="25" r="4" fill="#fbbf24"/>';
+    muscle = backGlow + chestGlow; return "Pull-over · arco controlado de hombro";
+  };
+  keyFigures.dip = function() {
+    gear = '<path d="M45 37 L45 88 M123 37 L123 88 M45 43 L59 43 M109 43 L123 43" stroke="#94a3b8" stroke-width="3"/>';
+    body = front + '<path d="M64 35 L58 47 L59 57 M104 35 L110 47 L109 57" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 35 L58 47 L59 57 M104 35 L110 47 L109 57;M64 35 L60 42 L61 49 M104 35 L108 42 L107 49;M64 35 L58 47 L59 57 M104 35 L110 47 L109 57" dur="2s" repeatCount="indefinite"/></path>';
+    muscle = chestGlow + armGlow; return "Fondos · empuje con codos flexionados";
+  };
+  keyFigures.wall_slide = function() {
+    gear = '<line x1="128" y1="8" x2="128" y2="101" stroke="#94a3b8" stroke-width="4"/>';
+    body = front + '<path d="M64 34 L55 45 L55 57 M104 34 L113 45 L113 57" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 34 L55 45 L55 57 M104 34 L113 45 L113 57;M64 34 L64 18 L67 9 M104 34 L104 18 L101 9;M64 34 L55 45 L55 57 M104 34 L113 45 L113 57" dur="2.3s" repeatCount="indefinite"/></path>';
+    muscle = shoulderGlow + backGlow; return "Wall Slide · brazos de W a Y";
+  };
+  keyFigures.cuff = function() {
+    body = front + '<path d="M64 35 L56 42 L56 53 M104 35 L112 42 L112 53" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M56 53 L68 53 M112 53 L100 53" stroke="' + skin + '" stroke-width="6" fill="none" stroke-linecap="round"><animate attributeName="d" values="M56 53 L68 53 M112 53 L100 53;M56 53 L56 42 M112 53 L112 42;M56 53 L68 53 M112 53 L100 53" dur="2s" repeatCount="indefinite"/></path>';
+    muscle = shoulderGlow + armGlow; return "Manguito rotador · rotación con codo estable";
+  };
+  keyFigures.leg_press = function() {
+    gear = '<path d="M34 28 L34 92 M27 31 L45 31 M27 92 L45 92" stroke="#94a3b8" stroke-width="4"/><path d="M115 33 L151 21 L154 25 L122 42" fill="#64748b"/>';
+    body = '<circle cx="70" cy="31" r="7" fill="' + skin + '"/><path d="M65 28 Q66 20 74 24 L77 31Z" fill="#252b38"/><path d="M75 38 L93 56 L117 58" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M78 40 L95 55" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M91 56 L74 74 L61 83 M91 56 L112 66 L139 37" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M91 56 L74 74 L61 83 M91 56 L112 66 L139 37;M91 56 L72 72 L55 72 M91 56 L114 65 L146 21;M91 56 L74 74 L61 83 M91 56 L112 66 L139 37" dur="2.2s" repeatCount="indefinite"/></path>';
+    muscle = legGlow + gluteGlow; return "Prensa · empuje de la plataforma";
+  };
+  keyFigures.mountain_climber = function() {
+    body = '<circle cx="27" cy="48" r="7" fill="' + skin + '"/><path d="M22 44 Q23 36 31 40 L34 47Z" fill="#252b38"/><path d="M35 51 L104 58 L132 77" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M42 49 L101 57" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74;M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L100 70 L87 76 M102 58 L87 69 L71 74;M47 54 L40 75 L30 97 M52 54 L59 74 L66 97 M100 58 L116 74 L130 93 M102 58 L87 69 L71 74" dur="1.3s" repeatCount="indefinite"/></path>';
+    muscle = absGlow + shoulderGlow; return "Mountain Climber · rodillas alternas";
+  };
+  keyFigures.crawl = function() {
+    body = '<circle cx="41" cy="44" r="7" fill="' + skin + '"/><path d="M36 40 Q37 32 45 36 L48 43Z" fill="#252b38"/><path d="M49 49 L102 56" stroke="url(#' + uid + 'top)" stroke-width="13" stroke-linecap="round"/><path d="M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80;M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L105 68 L97 90 M101 56 L126 68 L144 80;M55 51 L44 72 L36 94 M59 52 L67 72 L73 94 M100 56 L111 72 L115 94 M101 56 L126 68 L144 80" dur="1.8s" repeatCount="indefinite"/></path>';
+    muscle = absGlow + shoulderGlow; return "Gateo · apoyos alternos en cuadrupedia";
+  };
+  keyFigures.burpee = function() {
+    body = '<circle cx="83" cy="30" r="7" fill="' + skin + '"/><path d="M78 27 Q79 19 87 23 L90 30Z" fill="#252b38"/><path d="M83 38 L83 59" stroke="url(#' + uid + 'top)" stroke-width="13" stroke-linecap="round"/><path d="M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98;M77 58 L68 74 L53 92 M89 58 L99 74 L114 92 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98;M77 58 L66 71 L56 76 M89 58 L100 71 L110 76 M77 58 L67 80 L64 98 M89 58 L100 80 L103 98" dur="2.4s" repeatCount="indefinite"/></path>';
+    muscle = legGlow + chestGlow; return "Burpee adaptado · agáchate y vuelve a subir";
+  };
+  keyFigures.boxing = function() {
+    body = front + '<path d="M64 35 L57 42 L48 38 M104 35 L112 42 L125 37" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 35 L57 42 L48 38 M104 35 L112 42 L125 37;M64 35 L56 43 L39 42 M104 35 L114 42 L132 42;M64 35 L57 42 L48 38 M104 35 L112 42 L125 37" dur="1.2s" repeatCount="indefinite"/></path>';
+    muscle = shoulderGlow + armGlow + absGlow; return "Boxeo de sombra · golpes alternos";
+  };
+  keyFigures.jumping_jack = function() {
+    body = front + '<path d="M64 34 L54 25 L43 18 M104 34 L114 25 L125 18 M73 78 L62 85 L53 96 M96 78 L107 85 L116 96" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M64 34 L62 43 L61 52 M104 34 L106 43 L107 52 M73 78 L77 88 L79 99 M96 78 L93 88 L91 99;M64 34 L54 25 L43 18 M104 34 L114 25 L125 18 M73 78 L62 85 L53 96 M96 78 L107 85 L116 96;M64 34 L62 43 L61 52 M104 34 L106 43 L107 52 M73 78 L77 88 L79 99 M96 78 L93 88 L91 99" dur="1.5s" repeatCount="indefinite"/></path>';
+    muscle = shoulderGlow + legGlow; return "Step Jack · apertura sin salto";
+  };
+  keyFigures.high_knee = function() {
+    body = front + '<path d="M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90;M73 78 L66 84 L72 91 M82 78 L80 87 L79 98 M91 78 L100 85 L98 98 M97 77 L103 83 L109 89;M73 78 L69 87 L70 98 M82 78 L81 87 L79 98 M91 78 L101 85 L98 98 M97 77 L102 84 L106 90" dur="1.1s" repeatCount="indefinite"/></path>';
+    muscle = legGlow; return "Marcha alta · rodillas alternas";
+  };
+  keyFigures.skater = function() {
+    body = front + '<path d="M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84;M72 78 L66 86 L78 92 M82 79 L77 89 L74 99 M91 78 L101 85 L119 87 M97 77 L108 82 L126 82;M72 78 L63 87 L53 97 M82 79 L78 90 L77 99 M91 78 L101 85 L113 87 M97 77 L108 83 L121 84" dur="1.6s" repeatCount="indefinite"/></path>';
+    muscle = legGlow + gluteGlow; return "Patinador · paso lateral sin salto";
+  };
+  keyFigures.snatch = function() {
+    body = front + '<path d="M64 35 L61 47 L62 60 M104 35 L108 23 L111 10" stroke="' + skin + '" stroke-width="7" fill="none" stroke-linecap="round"><animate attributeName="d" values="M64 35 L60 45 L55 58 M104 35 L108 23 L111 10;M64 35 L61 47 L62 60 M104 35 L108 23 L111 10;M64 35 L60 45 L55 58 M104 35 L108 23 L111 10" dur="2s" repeatCount="indefinite"/></path><circle cx="111" cy="10" r="5" fill="#fbbf24"/>';
+    muscle = legGlow + gluteGlow + shoulderGlow; return "Arrancada ligera · extensión de cadera y brazo";
+  };
+  keyFigures.floor_transition = function() {
+    body = '<circle cx="42" cy="76" r="7" fill="' + skin + '"/><path d="M37 72 Q38 64 46 68 L49 75Z" fill="#252b38"/><path d="M50 78 L70 84 L82 67" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M79 67 L91 48 L93 29" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"><animate attributeName="d" values="M79 67 L91 48 L93 29;M79 67 L84 72 L82 92;M79 67 L91 48 L93 29" dur="2.3s" repeatCount="indefinite"/></path><path d="M55 80 L47 96 M70 84 L76 98" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/>';
+    muscle = legGlow + absGlow; return "Transición suelo a de pie · apoyo controlado";
+  };
+  keyFigures.wall_drive = function() {
+    gear = '<line x1="145" y1="12" x2="145" y2="100" stroke="#94a3b8" stroke-width="5"/>';
+    body = '<circle cx="92" cy="29" r="7" fill="' + skin + '"/><path d="M87 26 Q88 18 96 22 L99 29Z" fill="#252b38"/><path d="M88 37 L67 56 L55 71" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M86 39 L68 56" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M55 71 L72 83 L68 99 M55 71 L37 86 L27 98 M69 51 L108 39 L143 39" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>';
+    muscle = gluteGlow + legGlow + shoulderGlow; return "Empuje inclinado · fuerza desde las piernas";
+  };
+  keyFigures.loaded_drag = function() {
+    body = '<circle cx="54" cy="30" r="7" fill="' + skin + '"/><path d="M49 27 Q50 19 58 23 L61 30Z" fill="#252b38"/><path d="M57 38 L75 62 L104 67" stroke="' + skin + '" stroke-width="14" fill="none" stroke-linecap="round"/><path d="M59 40 L78 62" stroke="url(#' + uid + 'top)" stroke-width="9" stroke-linecap="round"/><path d="M103 67 L113 84 L124 98 M103 67 L87 84 L79 98 M71 48 L58 63 L45 70" stroke="' + skin + '" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M71 48 L56 58 L45 64;M71 48 L63 61 L57 69;M71 48 L56 58 L45 64" dur="2s" repeatCount="indefinite"/></path><path d="M45 70 L30 83" stroke="#fbbf24" stroke-width="3" stroke-dasharray="3 2"/>';
+    muscle = backGlow + armGlow; return "Arrastre · tracción con el tronco estable";
+  };
+  keyFigures.wall_slide = keyFigures.wall_slide || keyFigures.lateral_raise;
+  keyFigures.cuff = keyFigures.cuff || keyFigures.lateral_raise;
+  keyFigures.pullover = keyFigures.pullover || keyFigures.pulldown;
+  keyFigures.leg_press = keyFigures.leg_press || keyFigures.leg_machine;
+  keyFigures.mountain_climber = keyFigures.mountain_climber || keyFigures.plank;
+  keyFigures.crawl = keyFigures.crawl || keyFigures.bird_dog;
+  keyFigures.burpee = keyFigures.burpee || keyFigures.pushup;
+  keyFigures.boxing = keyFigures.boxing || keyFigures.carry;
+  keyFigures.jumping_jack = keyFigures.jumping_jack || keyFigures.lateral_raise;
+  keyFigures.high_knee = keyFigures.high_knee || keyFigures.lunge;
+  keyFigures.skater = keyFigures.skater || keyFigures.lunge;
+  keyFigures.snatch = keyFigures.snatch || keyFigures.overhead_press;
+  keyFigures.floor_transition = keyFigures.floor_transition || keyFigures.squat;
+  keyFigures.wall_drive = keyFigures.wall_drive || keyFigures.pushup;
+  keyFigures.loaded_drag = keyFigures.loaded_drag || keyFigures.row;
   var figureBuilder = keyFigures[key];
   if (!figureBuilder) figureBuilder = keyFigures.carry;
   var movementTitle = figureBuilder();
