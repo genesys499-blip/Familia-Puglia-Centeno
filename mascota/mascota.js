@@ -479,38 +479,58 @@ function saveMascotaLocal(stObj) {
 
 var mascotaState = loadMascotaLocal();
 
+function getMascotaAuthenticatedContext() {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext() : null;
+  var client = (bridge && bridge.supabaseClient) || (typeof window !== "undefined" ? window.supabaseClient : null);
+  var userId = (bridge && bridge.userId) || (typeof window !== "undefined" ? window.authenticatedAppUserId : null);
+  var householdId = (bridge && bridge.householdId) || (typeof window !== "undefined" ? window.HOUSEHOLD_ID : null);
+  if (!client || !userId || !householdId) return null;
+  return { client: client, userId: userId, householdId: householdId };
+}
+
 function trySyncMascotaCloudQuiet(stObj) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-  var client = (typeof supabaseClient !== "undefined" && supabaseClient) ? supabaseClient : null;
-  if (!client) return;
-  var hhId = (typeof HOUSEHOLD_ID !== "undefined" && HOUSEHOLD_ID) ? HOUSEHOLD_ID : null;
-  if (!hhId) return;
+  var auth = getMascotaAuthenticatedContext();
+  if (!auth) return;
 
   try {
-    client
-      .from("app_records")
+    auth.client.from("app_records")
       .select("id")
-      .eq("household_id", hhId)
+      .eq("household_id", auth.householdId)
       .eq("record_type", MASCOTA_RECORD_TYPE)
       .maybeSingle()
       .then(function(res) {
         if (!res || res.error) return;
+        var nowIso = stObj.updatedAt || new Date().toISOString();
         if (res.data && res.data.id) {
-          client
-            .from("app_records")
-            .update({ data: stObj, scope: "shared", updated_at: stObj.updatedAt || new Date().toISOString() })
+          return auth.client.from("app_records")
+            .update({ data: stObj, scope: "shared", user_id: auth.userId, updated_at: nowIso })
             .eq("id", res.data.id)
-            .then(function() {});
-        } else {
-          client
-            .from("app_records")
-            .insert({ household_id: hhId, record_type: MASCOTA_RECORD_TYPE, scope: "shared", data: stObj, updated_at: stObj.updatedAt || new Date().toISOString() })
-            .then(function() {});
+            .then(function(updateRes) {
+              if (updateRes && updateRes.error) console.warn("No se pudo sincronizar mascota:", updateRes.error.message);
+            });
         }
+        return auth.client.from("app_records")
+          .insert({
+            household_id: auth.householdId,
+            user_id: auth.userId,
+            record_type: MASCOTA_RECORD_TYPE,
+            scope: "shared",
+            data: stObj,
+            updated_at: nowIso
+          })
+          .then(function(insertRes) {
+            if (insertRes && insertRes.error) console.warn("No se pudo guardar mascota:", insertRes.error.message);
+          });
+      })
+      .catch(function(err) {
+        console.warn("Error sincronizando mascota:", err);
       });
-  } catch (e) {}
+  } catch (e) {
+    console.warn("Error sincronizando mascota:", e);
+  }
 }
-
 function persistMascota() {
   mascotaState = normalizeMascotaState(mascotaState);
   mascotaState.updatedAt = new Date().toISOString();
