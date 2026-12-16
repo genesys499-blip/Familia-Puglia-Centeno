@@ -481,7 +481,7 @@ function saveToggledPins(skipCloudMerge) {
   toggledPins.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutPins) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutPins) return;
   isSyncingWorkoutPins = true;
 
   var nowIso = new Date().toISOString();
@@ -495,6 +495,7 @@ function saveToggledPins(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? toggledPins
@@ -506,12 +507,12 @@ function saveToggledPins(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_pins', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_pins', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando pines en Supabase:', err);
@@ -542,7 +543,7 @@ function saveWorkoutDuelState(skipCloudMerge) {
   workoutDuelState.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutDuel) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutDuel) return;
   isSyncingWorkoutDuel = true;
 
   var nowIso = new Date().toISOString();
@@ -556,6 +557,7 @@ function saveWorkoutDuelState(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? workoutDuelState
@@ -567,12 +569,12 @@ function saveWorkoutDuelState(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando duelo en Supabase:', err);
@@ -846,7 +848,7 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
   streakTracker.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutStreaks) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutStreaks) return;
   isSyncingWorkoutStreaks = true;
 
   var nowIso = new Date().toISOString();
@@ -860,6 +862,7 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? streakTracker
@@ -871,12 +874,12 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_streaks', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_streaks', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando rachas en Supabase:', err);
