@@ -743,56 +743,9 @@
       }
     }
 
-    function loadAnnualShifts() {
-      var store = {};
-      try {
-        var raw = localStorage.getItem(STORAGE_KEY_SHIFTS_ANNUAL);
-        if (raw) {
-          var parsed = JSON.parse(raw);
-          if (parsed && typeof parsed === 'object') {
-            for (var yr in parsed) {
-              store[yr] = parsed[yr];
-              ensureYearMonths(store, yr);
-            }
-          }
-        }
-      } catch (e) {}
-
-      ensureYearMonths(store, ACTIVE_YEAR);
-
-      if (supabaseClient) {
-        supabaseClient
-          .from('app_records')
-          .select('data')
-          .eq('household_id', HOUSEHOLD_ID)
-          .eq('record_type', 'shifts_annual')
-          .order('updated_at', { ascending: false })
-          .limit(1)
-          .then(function(res) {
-            var row = (res.data && res.data.length > 0) ? res.data[0] : null;
-            if (row && row.data) {
-              shiftsByYear = row.data;
-              ensureYearMonths(shiftsByYear, ACTIVE_YEAR);
-              try {
-                localStorage.setItem(STORAGE_KEY_SHIFTS_ANNUAL, JSON.stringify(shiftsByYear));
-              } catch(e) {}
-              refreshUserSummaryCards();
-              var sec = document.getElementById('seccion-dinamica');
-              var secTitle = document.getElementById('seccion-titulo');
-              if (sec && secTitle && secTitle.textContent.indexOf('Turnos') !== -1 && typeof renderShiftsCalendarModule === 'function') {
-                renderShiftsCalendarModule(sec);
-              }
-            }
-          })
-          .catch(function(err) {
-            console.warn('Error cargando turnos de la nube:', err);
-          });
-      }
-
-      return store;
-    }
-
-    var shiftsByYear = loadAnnualShifts();
+    seg=>{
+    return seg.replace("if (supabaseClient) {","if (supabaseClient && authenticatedAppUserId) {");
+  }var shiftsByYear = loadAnnualShifts();
 
     function saveShiftsState() {
       try {
@@ -801,13 +754,10 @@
 
       refreshUserSummaryCards();
 
-      if (!supabaseClient) return;
+      if (!supabaseClient || !authenticatedAppUserId) return;
 
       var nowIso = new Date().toISOString();
-
-      supabaseClient
-        .from('app_records')
-        .select('id')
+      supabaseClient.from('app_records').select('id')
         .eq('household_id', HOUSEHOLD_ID)
         .eq('record_type', 'shifts_annual')
         .order('updated_at', { ascending: false })
@@ -817,38 +767,31 @@
             console.warn('Error consultando registro de turnos:', existingRes.error.message);
             return;
           }
-
-          var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
-
+          var existingRow = (existingRes.data && existingRes.data.length) ? existingRes.data[0] : null;
           if (existingRow && existingRow.id) {
-            return supabaseClient
-              .from('app_records')
+            return supabaseClient.from('app_records')
               .update({
                 data: shiftsByYear,
                 scope: 'shared',
+                user_id: authenticatedAppUserId,
                 updated_at: nowIso
               })
               .eq('id', existingRow.id)
               .then(function(updRes) {
-                if (updRes.error) {
-                  console.warn('No se pudo actualizar en Supabase:', updRes.error.message);
-                }
+                if (updRes.error) console.warn('No se pudo actualizar en Supabase:', updRes.error.message);
               });
           }
-
-          return supabaseClient
-            .from('app_records')
+          return supabaseClient.from('app_records')
             .insert({
               household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
               record_type: 'shifts_annual',
               scope: 'shared',
               data: shiftsByYear,
               updated_at: nowIso
             })
             .then(function(insRes) {
-              if (insRes.error) {
-                console.warn('No se pudo insertar en Supabase:', insRes.error.message);
-              }
+              if (insRes.error) console.warn('No se pudo insertar en Supabase:', insRes.error.message);
             });
         })
         .catch(function(err) {
@@ -1891,113 +1834,34 @@
       feed.innerHTML = html;
     }
 
-    function syncMuroPostsToCloud() {
-      saveMuroPostsLocal(muroPostsCache);
-      if (!supabaseClient) {
+seg=>{
+    seg=once(seg,
+`      if (!supabaseClient) {
         setMuroSyncStatus("Guardado en este dispositivo.", false);
         return;
-      }
-
-      var nowIso = new Date().toISOString();
-      setMuroSyncStatus("Guardado en este dispositivo · Comprobando nube...", false);
-
-      supabaseClient
-        .from("app_records")
-        .select("id, updated_at")
-        .eq("household_id", HOUSEHOLD_ID)
-        .eq("record_type", "muro_posts")
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .then(function(existingRes) {
-          if (existingRes.error) {
-            setMuroSyncStatus("Guardado aquí · Nube sin respuesta (" + existingRes.error.message + ")", true);
-            return;
-          }
-
-          var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
-
-          if (existingRow && existingRow.id) {
-            return supabaseClient
-              .from("app_records")
-              .update({
-                data: muroPostsCache,
+      }`,
+`      if (!supabaseClient || !authenticatedAppUserId) {
+        setMuroSyncStatus("Guardado en este dispositivo · Inicia sesión para sincronizar.", false);
+        return;
+      }`,"muro auth guard");
+    seg=once(seg,
+`                data: muroPostsCache,
                 scope: "shared",
-                updated_at: nowIso
-              })
-              .eq("id", existingRow.id)
-              .then(function(updRes) {
-                if (updRes.error) {
-                  setMuroSyncStatus("Guardado aquí · Nube no actualizada (" + updRes.error.message + ")", true);
-                } else {
-                  setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
-                }
-              });
-          }
-
-          return supabaseClient
-            .from("app_records")
-            .insert({
-              household_id: HOUSEHOLD_ID,
-              record_type: "muro_posts",
-              scope: "shared",
-              data: muroPostsCache,
-              updated_at: nowIso
-            })
-            .then(function(insRes) {
-              if (insRes.error) {
-                setMuroSyncStatus("Guardado aquí · Nube no guardada (" + insRes.error.message + ")", true);
-              } else {
-                setMuroSyncStatus("Guardado aquí y en la nube ⚡", false);
-              }
-            });
-        })
-        .catch(function() {
-          setMuroSyncStatus("Guardado en este dispositivo · Sin conexión con la nube ahora mismo.", true);
-        });
-    }
-
-    function loadMuroPostsFromCloud() {
-      var localPosts = loadMuroPostsLocal();
-      muroPostsCache = localPosts;
-      renderMuroFeed();
-
-      if (!supabaseClient) return;
-
-      supabaseClient
-        .from("app_records")
-        .select("data, updated_at")
-        .eq("household_id", HOUSEHOLD_ID)
-        .eq("record_type", "muro_posts")
-        .order("updated_at", { ascending: false })
-        .limit(5)
-        .then(function(res) {
-          if (res.error) {
-            setMuroSyncStatus("Modo local activo · Sin conexión con la nube.", true);
-            return;
-          }
-
-          var cloudMerged = [];
-          if (Array.isArray(res.data)) {
-            for (var r = 0; r < res.data.length; r++) {
-              if (Array.isArray(res.data[r].data)) {
-                cloudMerged = mergePostsLists(cloudMerged, res.data[r].data);
-              }
-            }
-          }
-
-          var combined = mergePostsLists(cloudMerged, localPosts);
-          if (combined.length > 0) {
-            saveMuroPostsLocal(combined);
-            renderMuroFeed();
-            setMuroSyncStatus("Muro sincronizado ⚡", false);
-          }
-        })
-        .catch(function() {
-          setMuroSyncStatus("Modo local activo · Sin conexión con la nube ahora mismo.", true);
-        });
-    }
-
-    function deleteMuroPost(postId) {
+                updated_at: nowIso`,
+`                data: muroPostsCache,
+                scope: "shared",
+                user_id: authenticatedAppUserId,
+                updated_at: nowIso`,"muro update user_id");
+    seg=once(seg,
+`              household_id: HOUSEHOLD_ID,
+              record_type: "muro_posts",`,
+`              household_id: HOUSEHOLD_ID,
+              user_id: authenticatedAppUserId,
+              record_type: "muro_posts",`,"muro insert user_id");
+    return seg;
+  }seg=>{
+    return seg.replace("      if (!supabaseClient) return;","      if (!supabaseClient || !authenticatedAppUserId) return;");
+  }    function deleteMuroPost(postId) {
       muroPostsCache = muroPostsCache.filter(function(item) {
         return String(item.id) !== String(postId);
       });
@@ -2093,7 +1957,7 @@
 
       // El chat usa las mismas identidades autenticadas que el resto de la app.
       if (typeof chatViewState !== 'undefined') {
-        chatViewState.user = currentUser === 'clara' ? 'clara' : 'alejandra';
+        chatViewState.user = currentUser === 'clara' ? 'clara' : 'genesys';
       }
 
       applyUserLabels();
