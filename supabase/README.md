@@ -36,6 +36,10 @@ Los scripts originales de esa secuencia no estaban presentes en el repositorio d
 
 El archivo `20261216133000_household_data_security.sql` que acompañaba al ZIP no aparece en el historial aplicado de producción. Además, su trigger antiguo identificaba a las personas mediante correos electrónicos codificados, mientras que la versión desplegada utiliza los roles de `household_members`. Por seguridad, no se debe ejecutar ni incorporar como migración aplicada. La versión de producción comprobada es la registrada arriba.
 
-## Pendiente en Authentication
+## Advertencia de Authentication (limitación del plan)
 
-El asesor de seguridad de Supabase mantiene una única advertencia: está desactivada la protección frente a contraseñas filtradas (comprobación con Have I Been Pwned). Debe activarse en el panel de Supabase, en **Authentication → Settings → Password Security → Leaked Password Protection**. Esta opción no está disponible para modificarla desde las acciones de base de datos utilizadas en esta revisión.
+El asesor de seguridad de Supabase mantiene una única advertencia: está desactivada la protección frente a contraseñas filtradas (comprobación con Have I Been Pwned).
+
+La organización de este proyecto está en el plan **Free**. La documentación oficial de Supabase indica que esta función solo está disponible en **Pro o superior**. Por tanto, no se puede activar en el plan actual desde el panel ni desde estas herramientas. No se ha iniciado ninguna actualización de plan ni se ha generado ningún coste. Solo tendría sentido valorar un cambio de plan si Genesys y Clara lo aprueban expresamente.
+
+Documentación: https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection
