@@ -1,5 +1,3 @@
-var FPC_SUPABASE_URL = "https://wxcybaqtqsnvgnmrnjqz.supabase.co";
-var FPC_SUPABASE_KEY = "sb_publishable_DZ-59H1u7lI1oTAYEH2gOA_7i-mdyi4";
 var FPC_HOUSEHOLD_ID = "11111111-1111-1111-1111-111111111111";
 var FPC_SHIFTS_KEY = "fpc_shifts_annual_2026_v1";
 
@@ -8,79 +6,82 @@ var SHIFT_YEARS_LIST = [
   "2031", "2032", "2033", "2034", "2035"
 ];
 
-var fpcShiftsDb = (typeof supabaseClient !== "undefined" && supabaseClient)
-  ? supabaseClient
-  : ((window.supabase && window.supabase.createClient)
-      ? window.supabase.createClient(FPC_SUPABASE_URL, FPC_SUPABASE_KEY)
-      : null);
+// Se usa exclusivamente el cliente compartido de la app; nunca se crea
+// un segundo cliente con otra URL o identidad.
+var fpcShiftsDb = null;
+
+function getFpcShiftsAuthContext() {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext() : null;
+  var client = (bridge && bridge.supabaseClient) || (typeof window !== "undefined" ? window.supabaseClient : null);
+  var userId = (bridge && bridge.userId) || (typeof window !== "undefined" ? window.authenticatedAppUserId : null);
+  var householdId = (bridge && bridge.householdId) || (typeof window !== "undefined" ? window.HOUSEHOLD_ID : null) || FPC_HOUSEHOLD_ID;
+  if (!client || !userId || !householdId) return null;
+  return { client: client, userId: userId, householdId: householdId };
+}
 
 function saveShiftsState() {
   try {
     if (typeof shiftsByYear !== "undefined") {
+      Object.keys(shiftsByYear).forEach(function(y) {
+        fpcEnsureYearMonthsPreservingData(shiftsByYear, y);
+      });
       localStorage.setItem(FPC_SHIFTS_KEY, JSON.stringify(shiftsByYear));
     }
-  } catch (e) {}
-
-  if (typeof refreshUserSummaryCards === "function") {
-    refreshUserSummaryCards();
+  } catch (e) {
+    console.warn("No se pudo guardar el cuadrante localmente:", e);
   }
 
-  if (!fpcShiftsDb || typeof shiftsByYear === "undefined") return;
+  if (typeof refreshUserSummaryCards === "function") refreshUserSummaryCards();
+
+  var auth = getFpcShiftsAuthContext();
+  if (!auth || typeof shiftsByYear === "undefined") return;
 
   var nowIso = new Date().toISOString();
-
-  fpcShiftsDb
-    .from("app_records")
+  auth.client.from("app_records")
     .select("id")
-    .eq("household_id", FPC_HOUSEHOLD_ID)
+    .eq("household_id", auth.householdId)
     .eq("record_type", "shifts_annual")
-    .maybeSingle()
+    .order("updated_at", { ascending: false })
+    .limit(1)
     .then(function(existingRes) {
       if (existingRes.error) {
         console.warn("Error consultando turnos:", existingRes.error.message);
         return;
       }
 
-      if (existingRes.data && existingRes.data.id) {
-        return fpcShiftsDb
-          .from("app_records")
+      var existing = Array.isArray(existingRes.data) && existingRes.data.length ? existingRes.data[0] : null;
+      if (existing && existing.id) {
+        return auth.client.from("app_records")
           .update({
             data: shiftsByYear,
             scope: "shared",
+            user_id: auth.userId,
             updated_at: nowIso
           })
-          .eq("id", existingRes.data.id)
-          .then(function(updRes) {
-            if (updRes.error) {
-              console.warn("No se pudo actualizar en Supabase:", updRes.error.message);
-            } else {
-              console.log("Turnos actualizados en la nube");
-            }
+          .eq("id", existing.id)
+          .then(function(res) {
+            if (res && res.error) console.warn("No se pudo actualizar turnos:", res.error.message);
           });
       }
 
-      return fpcShiftsDb
-        .from("app_records")
+      return auth.client.from("app_records")
         .insert({
-          household_id: FPC_HOUSEHOLD_ID,
+          household_id: auth.householdId,
+          user_id: auth.userId,
           record_type: "shifts_annual",
           scope: "shared",
           data: shiftsByYear,
           updated_at: nowIso
         })
-        .then(function(insRes) {
-          if (insRes.error) {
-            console.warn("No se pudo insertar en Supabase:", insRes.error.message);
-          } else {
-            console.log("Turnos guardados en la nube");
-          }
+        .then(function(res) {
+          if (res && res.error) console.warn("No se pudo guardar turnos:", res.error.message);
         });
     })
     .catch(function(err) {
       console.warn("Error de red al guardar turnos:", err);
     });
 }
-
 function extractCourseHoursFromEntry(entry) {
   if (!entry) return 0;
   var candidates = [entry.courseHours, entry.course_hours, entry.hours];

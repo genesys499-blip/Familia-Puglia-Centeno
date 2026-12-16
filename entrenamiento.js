@@ -481,7 +481,7 @@ function saveToggledPins(skipCloudMerge) {
   toggledPins.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_PINS, JSON.stringify(toggledPins)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutPins) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutPins) return;
   isSyncingWorkoutPins = true;
 
   var nowIso = new Date().toISOString();
@@ -495,6 +495,7 @@ function saveToggledPins(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? toggledPins
@@ -506,12 +507,12 @@ function saveToggledPins(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_pins', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_pins', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando pines en Supabase:', err);
@@ -542,7 +543,7 @@ function saveWorkoutDuelState(skipCloudMerge) {
   workoutDuelState.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_DUEL, JSON.stringify(workoutDuelState)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutDuel) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutDuel) return;
   isSyncingWorkoutDuel = true;
 
   var nowIso = new Date().toISOString();
@@ -556,6 +557,7 @@ function saveWorkoutDuelState(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? workoutDuelState
@@ -567,12 +569,12 @@ function saveWorkoutDuelState(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_duel', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando duelo en Supabase:', err);
@@ -591,133 +593,107 @@ function saveWorkoutProgressLoads() {
    ========================================================= */
 
 function getExerciseVisualAnimationSVG(exType) {
-  var skin = "#e2b49a";
-  var hair = "#334155";
-  var shirt = "#6366f1";
-  var shorts = "#1e293b";
-  var floor = "#475569";
-  var weight = "#fbbf24";
-  var highlight = "#34d399";
+  var type = String(exType || "").toLowerCase();
+  var groups = {
+    pull: ["biceps","lats","traps","rearDelts","forearms"],
+    press: ["chest","frontDelts","triceps"],
+    leg: ["quads","glutes","hamstrings","calves"],
+    core: ["abs","obliques","lowerBack"],
+    full: ["chest","frontDelts","biceps","triceps","abs","obliques","quads","glutes","hamstrings","calves","lats","traps","rearDelts","lowerBack","forearms"]
+  };
+  var active = groups[type] || groups.full;
+  var muscle = function(name, path) {
+    return '<path d="' + path + '" class="fpc-muscle' +
+      (active.indexOf(name) !== -1 ? ' fpc-muscle-active' : '') + '"/>';
+  };
 
-  if (exType === "pull") {
-    return '' +
-      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
-        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
-          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
-          '<path d="M 44 58 L 82 40" stroke="' + shirt + '" stroke-width="11" stroke-linecap="round"/>' +
-          '<circle cx="90" cy="32" r="8" fill="' + skin + '"/>' +
-          '<path d="M 84 28 C 86 22, 95 22, 97 29" fill="' + hair + '"/>' +
-          '<path d="M 44 58 L 35 74 L 33 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<path d="M 44 58 L 54 74 L 56 88" stroke="#334155" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-          '<g>' +
-            '<path d="M 78 42 L 64 58 L 58 76" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
-              '<animate attributeName="d" values="M 78 42 L 66 58 L 60 78; M 78 42 L 56 44 L 56 54; M 78 42 L 66 58 L 60 78" dur="1.8s" repeatCount="indefinite"/>' +
-            '</path>' +
-            '<circle cx="58" cy="68" r="6.5" fill="' + weight + '">' +
-              '<animate attributeName="cx" values="60;56;60" dur="1.8s" repeatCount="indefinite"/>' +
-              '<animate attributeName="cy" values="78;54;78" dur="1.8s" repeatCount="indefinite"/>' +
-            '</circle>' +
-          '</g>' +
-          '<path d="M 66 38 L 80 38" stroke="' + highlight + '" stroke-width="2" stroke-dasharray="2 2"/>' +
-        '</svg>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
-          '<div style="font-weight:700; color:#a5b4fc;">Gestos de Tracción / Remo</div>' +
-          '<div>Codo hacia atrás y escápulas juntas controlando la bajada.</div>' +
-        '</div>' +
-      '</div>';
-  } else if (exType === "leg") {
-    return '' +
-      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
-        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
-          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
-          '<g>' +
-            '<animateTransform attributeName="transform" type="translate" values="0,0; 0,14; 0,0" dur="2s" repeatCount="indefinite"/>' +
-            '<circle cx="78" cy="18" r="8" fill="' + skin + '"/>' +
-            '<path d="M 72 14 C 75 8, 84 8, 86 15" fill="' + hair + '"/>' +
-            '<rect x="71" y="26" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
-            '<rect x="66" y="31" width="24" height="7" rx="3.5" fill="' + weight + '"/>' +
-          '</g>' +
-          '<path d="M 74 50 L 60 69 L 60 88" stroke="' + shorts + '" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<animate attributeName="d" values="M 74 50 L 68 69 L 68 88; M 74 64 L 54 69 L 56 88; M 74 50 L 68 69 L 68 88" dur="2s" repeatCount="indefinite"/>' +
-          '</path>' +
-          '<path d="M 82 50 L 96 69 L 96 88" stroke="#334155" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<animate attributeName="d" values="M 82 50 L 88 69 L 88 88; M 82 64 L 102 69 L 100 88; M 82 50 L 88 69 L 88 88" dur="2s" repeatCount="indefinite"/>' +
-          '</path>' +
-        '</svg>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
-          '<div style="font-weight:700; color:#34d399;">Gestos de Pierna / Bisagra</div>' +
-          '<div>Cadera y rodillas alineadas, bajada firme y subida estable.</div>' +
-        '</div>' +
-      '</div>';
-  } else if (exType === "press") {
-    return '' +
-      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
-        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
-          '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
-          '<circle cx="78" cy="24" r="8" fill="' + skin + '"/>' +
-          '<path d="M 72 20 C 75 14, 84 14, 86 21" fill="' + hair + '"/>' +
-          '<rect x="71" y="32" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
-          '<path d="M 78 56 L 67 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
-          '<path d="M 78 56 L 89 88" stroke="#334155" stroke-width="7" stroke-linecap="round"/>' +
-          '<path d="M 71 35 L 56 34 L 56 18" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<animate attributeName="d" values="M 71 35 L 56 42 L 56 36; M 71 35 L 56 24 L 56 12; M 71 35 L 56 42 L 56 36" dur="1.8s" repeatCount="indefinite"/>' +
-          '</path>' +
-          '<path d="M 85 35 L 100 34 L 100 18" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round">' +
-            '<animate attributeName="d" values="M 85 35 L 100 42 L 100 36; M 85 35 L 100 24 L 100 12; M 85 35 L 100 42 L 100 36" dur="1.8s" repeatCount="indefinite"/>' +
-          '</path>' +
-          '<circle cx="56" cy="18" r="5.5" fill="' + weight + '">' +
-            '<animate attributeName="cy" values="36;12;36" dur="1.8s" repeatCount="indefinite"/>' +
-          '</circle>' +
-          '<circle cx="100" cy="18" r="5.5" fill="' + weight + '">' +
-            '<animate attributeName="cy" values="36;12;36" dur="1.8s" repeatCount="indefinite"/>' +
-          '</circle>' +
-        '</svg>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
-          '<div style="font-weight:700; color:#fbbf24;">Gestos de Empuje / Press</div>' +
-          '<div>Empuje limpio sin arquear zona lumbar ni forzar hombros.</div>' +
-        '</div>' +
-      '</div>';
-  } else if (exType === "core") {
-    return '' +
-      '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
-        '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
-          '<rect x="18" y="78" width="120" height="6" rx="3" fill="' + floor + '"/>' +
-          '<g>' +
-            '<animateTransform attributeName="transform" type="translate" values="0,0; 0,-2.5; 0,0" dur="1.6s" repeatCount="indefinite"/>' +
-            '<circle cx="36" cy="49" r="7.5" fill="' + skin + '"/>' +
-            '<path d="M 30 45 C 32 39, 40 39, 42 46" fill="' + hair + '"/>' +
-            '<path d="M 43 51 L 100 51" stroke="' + shirt + '" stroke-width="10" stroke-linecap="round"/>' +
-            '<path d="M 46 53 L 44 77" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"/>' +
-            '<path d="M 100 51 L 122 77" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
-          '</g>' +
-        '</svg>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
-          '<div style="font-weight:700; color:#f472b6;">Gestos de Core / Estabilidad</div>' +
-          '<div>Abdomen y glúteos firmes, cadera alineada sin hundirse.</div>' +
-        '</div>' +
-      '</div>';
-  }
+  var front =
+    '<g>' +
+      '<circle cx="60" cy="17" r="9" class="fpc-body"/>' +
+      '<path d="M54 27 L66 27 L67 35 L53 35 Z" class="fpc-body"/>' +
+      '<path d="M38 37 Q45 31 52 34 L68 34 Q75 31 82 37 L91 48 L81 58 L77 91 Q60 98 43 91 L39 58 L29 48 Z" class="fpc-body"/>' +
+      '<path d="M34 40 Q23 43 21 55 L16 83 Q15 89 20 90 Q25 90 27 84 L39 57 Z" class="fpc-body"/>' +
+      '<path d="M86 40 Q97 43 99 55 L104 83 Q105 89 100 90 Q95 90 93 84 L81 57 Z" class="fpc-body"/>' +
+      '<path d="M44 91 Q60 98 76 91 L78 110 L69 116 L51 116 L42 110 Z" class="fpc-body"/>' +
+      '<path d="M47 111 Q38 118 39 139 L42 166 Q43 173 49 172 Q54 171 53 164 L56 137 L60 117 Z" class="fpc-body"/>' +
+      '<path d="M73 111 Q82 118 81 139 L78 166 Q77 173 71 172 Q66 171 67 164 L64 137 L60 117 Z" class="fpc-body"/>' +
+      '<path d="M48 171 L42 198 Q41 204 47 205 L58 205 Q61 203 59 198 L56 172 Z" class="fpc-body"/>' +
+      '<path d="M72 171 L78 198 Q79 204 73 205 L62 205 Q59 203 61 198 L64 172 Z" class="fpc-body"/>' +
+      muscle("frontDelts","M35 39 Q42 32 49 38 Q48 48 39 52 Q33 48 35 39 Z") +
+      muscle("frontDelts","M85 39 Q78 32 71 38 Q72 48 81 52 Q87 48 85 39 Z") +
+      muscle("chest","M43 43 Q51 37 59 43 L59 59 Q49 61 42 54 Z") +
+      muscle("chest","M61 43 Q69 37 77 43 L78 54 Q71 61 61 59 Z") +
+      muscle("biceps","M28 52 Q34 47 38 53 L34 72 Q28 75 26 69 Z") +
+      muscle("biceps","M92 52 Q86 47 82 53 L86 72 Q92 75 94 69 Z") +
+      muscle("triceps","M20 70 L27 71 L25 84 Q21 89 18 84 Z") +
+      muscle("triceps","M100 70 L93 71 L95 84 Q99 89 102 84 Z") +
+      muscle("forearms","M17 85 L25 85 L23 99 Q19 103 16 98 Z") +
+      muscle("forearms","M103 85 L95 85 L97 99 Q101 103 104 98 Z") +
+      muscle("abs","M53 61 L59 61 L59 70 L53 70 Z") +
+      muscle("abs","M61 61 L67 61 L67 70 L61 70 Z") +
+      muscle("abs","M53 73 L59 73 L59 82 L53 82 Z") +
+      muscle("abs","M61 73 L67 73 L67 82 L61 82 Z") +
+      muscle("obliques","M42 60 Q49 63 50 82 L45 88 Q39 77 42 60 Z") +
+      muscle("obliques","M78 60 Q71 63 70 82 L75 88 Q81 77 78 60 Z") +
+      muscle("quads","M43 119 Q50 115 56 121 L54 157 Q49 164 44 156 Z") +
+      muscle("quads","M64 121 Q70 115 77 119 L76 156 Q71 164 66 157 Z") +
+      muscle("calves","M43 166 Q49 164 53 169 L51 193 L44 196 Z") +
+      muscle("calves","M67 169 Q71 164 77 166 L76 196 L69 193 Z") +
+    '</g>';
+
+  var back =
+    '<g transform="translate(132 0)">' +
+      '<circle cx="60" cy="17" r="9" class="fpc-body"/>' +
+      '<path d="M54 27 L66 27 L67 35 L53 35 Z" class="fpc-body"/>' +
+      '<path d="M38 37 Q45 31 52 34 L68 34 Q75 31 82 37 L91 48 L81 58 L77 91 Q60 98 43 91 L39 58 L29 48 Z" class="fpc-body"/>' +
+      '<path d="M34 40 Q23 43 21 55 L16 83 Q15 89 20 90 Q25 90 27 84 L39 57 Z" class="fpc-body"/>' +
+      '<path d="M86 40 Q97 43 99 55 L104 83 Q105 89 100 90 Q95 90 93 84 L81 57 Z" class="fpc-body"/>' +
+      '<path d="M44 91 Q60 98 76 91 L78 110 L69 116 L51 116 L42 110 Z" class="fpc-body"/>' +
+      '<path d="M47 111 Q38 118 39 139 L42 166 Q43 173 49 172 Q54 171 53 164 L56 137 L60 117 Z" class="fpc-body"/>' +
+      '<path d="M73 111 Q82 118 81 139 L78 166 Q77 173 71 172 Q66 171 67 164 L64 137 L60 117 Z" class="fpc-body"/>' +
+      '<path d="M48 171 L42 198 Q41 204 47 205 L58 205 Q61 203 59 198 L56 172 Z" class="fpc-body"/>' +
+      '<path d="M72 171 L78 198 Q79 204 73 205 L62 205 Q59 203 61 198 L64 172 Z" class="fpc-body"/>' +
+      muscle("rearDelts","M35 39 Q42 32 49 38 Q48 48 39 52 Q33 48 35 39 Z") +
+      muscle("rearDelts","M85 39 Q78 32 71 38 Q72 48 81 52 Q87 48 85 39 Z") +
+      muscle("traps","M50 35 Q60 31 70 35 L75 49 L60 59 L45 49 Z") +
+      muscle("lats","M44 51 Q51 54 57 59 L55 87 Q47 90 42 82 Z") +
+      muscle("lats","M76 51 Q69 54 63 59 L65 87 Q73 90 78 82 Z") +
+      muscle("lowerBack","M57 59 L63 59 L64 91 L56 91 Z") +
+      muscle("glutes","M44 93 Q51 88 59 94 L59 112 Q50 117 43 108 Z") +
+      muscle("glutes","M61 94 Q69 88 76 93 L77 108 Q70 117 61 112 Z") +
+      muscle("hamstrings","M43 118 Q50 114 56 120 L54 157 Q49 164 44 156 Z") +
+      muscle("hamstrings","M64 120 Q70 114 77 118 L76 156 Q71 164 66 157 Z") +
+      muscle("calves","M43 166 Q49 164 53 169 L51 193 L44 196 Z") +
+      muscle("calves","M67 169 Q71 164 77 166 L76 196 L69 193 Z") +
+      muscle("forearms","M17 85 L25 85 L23 99 Q19 103 16 98 Z") +
+      muscle("forearms","M103 85 L95 85 L97 99 Q101 103 104 98 Z") +
+    '</g>';
+
+  var label = type === "pull" ? "Espalda · bíceps · deltoides posteriores"
+    : type === "press" ? "Pecho · hombros · tríceps"
+    : type === "leg" ? "Cuádriceps · glúteos · isquiotibiales · gemelos"
+    : type === "core" ? "Abdominales · oblicuos · zona lumbar"
+    : "Cuerpo completo · estabilizadores";
 
   return '' +
-    '<div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">' +
-      '<svg width="156" height="98" viewBox="0 0 156 98" fill="none" xmlns="http://www.w3.org/2000/svg" style="background:rgba(15,23,42,0.6); border-radius:10px; border:1px solid rgba(148,163,184,0.22);">' +
-        '<line x1="12" y1="88" x2="144" y2="88" stroke="' + floor + '" stroke-width="3" stroke-linecap="round"/>' +
-        '<circle cx="78" cy="22" r="8" fill="' + skin + '"/>' +
-        '<path d="M 72 18 C 75 12, 84 12, 86 19" fill="' + hair + '"/>' +
-        '<rect x="71" y="30" width="14" height="24" rx="6" fill="' + shirt + '"/>' +
-        '<path d="M 74 54 L 64 88" stroke="' + shorts + '" stroke-width="7" stroke-linecap="round"/>' +
-        '<path d="M 82 54 L 92 88" stroke="#334155" stroke-width="7" stroke-linecap="round"/>' +
-        '<circle cx="50" cy="48" r="5.5" fill="' + weight + '">' +
-          '<animate attributeName="cy" values="52;34;52" dur="1.5s" repeatCount="indefinite"/>' +
-        '</circle>' +
-        '<circle cx="106" cy="48" r="5.5" fill="' + weight + '">' +
-          '<animate attributeName="cy" values="52;34;52" dur="1.5s" repeatCount="indefinite"/>' +
-        '</circle>' +
+    '<div class="fpc-anatomy-card" role="img" aria-label="Mapa muscular frontal y posterior: ' + label + '">' +
+      '<style>' +
+        '.fpc-anatomy-card{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 10px;border:1px solid rgba(148,163,184,.2);border-radius:12px;background:rgba(15,23,42,.48)}' +
+        '.fpc-anatomy-card svg{width:100%;max-width:236px;height:auto;flex:0 1 236px}' +
+        '.fpc-anatomy-card .fpc-body{fill:#64748b;stroke:#cbd5e1;stroke-width:1.6;stroke-linejoin:round;opacity:.72}' +
+        '.fpc-anatomy-card .fpc-muscle{fill:#475569;stroke:#94a3b8;stroke-width:1;opacity:.78;transition:fill .25s ease}' +
+        '.fpc-anatomy-card .fpc-muscle-active{fill:#fb923c;stroke:#fed7aa;opacity:1;filter:drop-shadow(0 0 2px rgba(251,146,60,.75));animation:fpcMusclePulse 1.8s ease-in-out infinite}' +
+        '@keyframes fpcMusclePulse{0%,100%{opacity:.82}50%{opacity:1}}' +
+        '.fpc-anatomy-label{font-size:.72rem;line-height:1.45;color:var(--text-muted,#94a3b8);max-width:210px}' +
+        '.fpc-anatomy-label strong{display:block;color:var(--text-main,#f8fafc);font-size:.78rem;margin-bottom:3px}' +
+      '</style>' +
+      '<svg viewBox="0 0 252 214" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+        '<text x="60" y="12" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="700">ANTERIOR</text>' +
+        '<text x="192" y="12" text-anchor="middle" fill="#cbd5e1" font-size="8" font-weight="700">POSTERIOR</text>' +
+        front + back +
       '</svg>' +
-      '<div style="font-size:0.72rem; color:var(--text-muted); max-width:195px;">' +
-        '<div style="font-weight:700; color:#fbbf24;">Control y Ritmo Activo</div>' +
-        '<div>Ejecución limpia, respiración constante y postura segura.</div>' +
-      '</div>' +
+      '<div class="fpc-anatomy-label"><strong>Músculos implicados</strong>' + label +
+        '<div style="margin-top:5px;font-size:.66rem;">Las zonas naranjas indican los grupos principales del ejercicio.</div></div>' +
     '</div>';
 }
 
@@ -846,7 +822,7 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
   streakTracker.updatedAt = Date.now();
   try { localStorage.setItem(STORAGE_KEY_WORKOUT_STREAK_TRACKER, JSON.stringify(streakTracker)); } catch (e) {}
 
-  if (!window.supabaseClient || isSyncingWorkoutStreaks) return;
+  if (!window.supabaseClient || !window.authenticatedAppUserId || isSyncingWorkoutStreaks) return;
   isSyncingWorkoutStreaks = true;
 
   var nowIso = new Date().toISOString();
@@ -860,6 +836,7 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
     .order('updated_at', { ascending: false })
     .limit(1)
     .then(function(existingRes) {
+      if (existingRes.error) throw existingRes.error;
       var existingRow = (existingRes.data && existingRes.data.length > 0) ? existingRes.data[0] : null;
       var payloadToSave = skipCloudMerge
         ? streakTracker
@@ -871,12 +848,12 @@ function saveWorkoutStreakTracker(skipCloudMerge) {
       if (existingRow && existingRow.id) {
         return window.supabaseClient
           .from('app_records')
-          .update({ data: payloadToSave, scope: 'shared', updated_at: nowIso })
+          .update({ data: payloadToSave, scope: 'shared', user_id: window.authenticatedAppUserId, updated_at: nowIso })
           .eq('id', existingRow.id);
       }
       return window.supabaseClient
         .from('app_records')
-        .insert({ household_id: houseId, record_type: 'workout_streaks', scope: 'shared', data: payloadToSave, updated_at: nowIso });
+        .insert({ household_id: houseId, user_id: window.authenticatedAppUserId, record_type: 'workout_streaks', scope: 'shared', data: payloadToSave, updated_at: nowIso });
     })
     .catch(function(err) {
       console.warn('Error guardando rachas en Supabase:', err);

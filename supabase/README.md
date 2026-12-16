@@ -1,0 +1,41 @@
+# Supabase: estado de seguridad y migraciones
+
+Última revisión: 16 de diciembre de 2026.
+
+## Proyecto conectado
+
+- Proyecto de producción: `xwcykutgtxwgrmrmtgsy`
+- Región: `eu-west-2`
+- La aplicación debe utilizar el cliente compartido que crea `index.html`. Ningún módulo debe inicializar otro cliente ni contener una URL alternativa.
+
+## Migraciones registradas en producción
+
+La base de datos registra, en este orden, las siguientes migraciones:
+
+1. `20261216133907_secure_household_data_access`
+2. `20261216133950_move_household_rls_helper_to_private`
+3. `20261216134100_enforce_chat_sender_from_auth`
+4. `20261216134347_add_household_fk_indexes`
+5. `20261216142313_least_privilege_household_tables`
+6. `20261216152533_chat_sender_uses_household_role`
+
+Los scripts originales de esa secuencia no estaban presentes en el repositorio durante esta revisión. No se debe inventar su contenido ni declarar aplicada una migración nueva solo por añadir un archivo SQL. Recuperar y versionar los scripts exactos es una tarea de mantenimiento independiente.
+
+## Reglas de seguridad verificadas
+
+- RLS está habilitado en `app_records`, `household_members`, `households` y `mensajes_internos`.
+- Las tablas no conceden privilegios de acceso a `anon`.
+- Las lecturas de registros requieren sesión autenticada y pertenencia al hogar.
+- Los registros `personal` quedan limitados a su `user_id`; los de alcance `shared` solo se comparten dentro del hogar.
+- Las escrituras en `app_records` requieren que `user_id = auth.uid()`.
+- El chat requiere pertenencia al hogar; el trigger de base de datos establece el autor a partir de `auth.uid()` y el remitente a partir del rol registrado en `household_members`.
+- Las funciones auxiliares sensibles están en el esquema `private`, con `search_path` fijado y permisos limitados.
+- No se debe conceder acceso a `anon` para resolver errores de sincronización. Los módulos deben esperar a que exista sesión.
+
+## Migración antigua del ZIP
+
+El archivo `20261216133000_household_data_security.sql` que acompañaba al ZIP no aparece en el historial aplicado de producción. Además, su trigger antiguo identificaba a las personas mediante correos electrónicos codificados, mientras que la versión desplegada utiliza los roles de `household_members`. Por seguridad, no se debe ejecutar ni incorporar como migración aplicada. La versión de producción comprobada es la registrada arriba.
+
+## Pendiente en Authentication
+
+El asesor de seguridad de Supabase mantiene una única advertencia: está desactivada la protección frente a contraseñas filtradas (comprobación con Have I Been Pwned). Debe activarse en el panel de Supabase, en **Authentication → Settings → Password Security → Leaked Password Protection**. Esta opción no está disponible para modificarla desde las acciones de base de datos utilizadas en esta revisión.

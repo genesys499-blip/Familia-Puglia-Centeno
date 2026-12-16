@@ -37,17 +37,19 @@ function escChatText(val) {
     .replace(/>/g, "&gt;");
 }
 
+function getChatAuthenticatedContext() {
+  var bridge = (typeof window !== "undefined" && typeof window.getAuthenticatedAppContext === "function")
+    ? window.getAuthenticatedAppContext() : null;
+  var client = (bridge && bridge.supabaseClient) || (typeof window !== "undefined" ? window.supabaseClient : null);
+  var userId = (bridge && bridge.userId) || (typeof window !== "undefined" ? window.authenticatedAppUserId : null);
+  var householdId = (bridge && bridge.householdId) || (typeof window !== "undefined" ? window.HOUSEHOLD_ID : null);
+  if (!client || !userId || !householdId) return null;
+  return { client: client, userId: userId, householdId: householdId };
+}
+
 function getChatSupabaseClient() {
-  if (window.supabaseClient && typeof window.supabaseClient.from === "function") {
-    return window.supabaseClient;
-  }
-  if (window.sb && typeof window.sb.from === "function") {
-    return window.sb;
-  }
-  if (window.supabase && typeof window.supabase.from === "function") {
-    return window.supabase;
-  }
-  return null;
+  var auth = getChatAuthenticatedContext();
+  return auth ? auth.client : null;
 }
 
 function formatChatHora(isoDate) {
@@ -95,11 +97,12 @@ function mergeChatMessage(msg) {
 }
 
 function fetchSupabaseMessages() {
-  var sb = getChatSupabaseClient();
-  if (!sb) return;
+  var auth = getChatAuthenticatedContext();
+  if (!auth) return;
   try {
-    sb.from("mensajes_internos")
+    auth.client.from("mensajes_internos")
       .select("*")
+      .eq("household_id", auth.householdId)
       .order("creado_en", { ascending: true })
       .limit(100)
       .then(function(res) {
@@ -125,17 +128,17 @@ function fetchSupabaseMessages() {
 }
 
 function subscribeSupabaseMessages() {
-  var sb = getChatSupabaseClient();
-  if (!sb || typeof sb.channel !== "function" || chatRealtimeChannel) return;
+  var auth = getChatAuthenticatedContext();
+  if (!auth || typeof auth.client.channel !== "function" || chatRealtimeChannel) return;
   try {
-    chatRealtimeChannel = sb
+    chatRealtimeChannel = auth.client
       .channel("chat_mensajes_internos_live")
       .on(
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "mensajes_internos" },
+        { event: "INSERT", schema: "public", table: "mensajes_internos", filter: "household_id=eq." + auth.householdId },
         function(payload) {
           var row = payload && payload.new ? payload.new : null;
-          if (!row) return;
+          if (!row || row.household_id !== auth.householdId) return;
           var mapped = {
             id: row.id ? String(row.id) : "sb_" + Date.now(),
             sender: row.remitente === "clara" ? "clara" : "alejandra",
@@ -226,29 +229,30 @@ function sendInternalChatMsg(presetText, forceEmergency) {
   mergeChatMessage(entry);
   saveLocalChatMsgs();
 
-  var sb = getChatSupabaseClient();
-  if (sb) {
+  var auth = getChatAuthenticatedContext();
+  if (auth) {
     try {
-      sb.from("mensajes_internos")
-        .insert([
-          {
-            remitente: entry.sender,
-            mensaje: entry.text,
-            es_emergencia: entry.isEmergency,
-            creado_en: nowIso
-          }
-        ])
+      auth.client.from("mensajes_internos")
+        .insert([{
+          household_id: auth.householdId,
+          created_by: auth.userId,
+          mensaje: entry.text,
+          es_emergencia: entry.isEmergency,
+          creado_en: nowIso
+        }])
         .then(function(res) {
           if (res && res.error) {
-            chatViewState.status = "Guardado en el movil (revisar tabla mensajes_internos en Supabase).";
+            chatViewState.status = "Guardado en el dispositivo · No se pudo sincronizar el mensaje.";
           } else {
             chatViewState.status = isEm ? "Aviso de emergencia enviado." : "Mensaje enviado.";
           }
           paintChatScreen();
         });
-    } catch (e) {}
+    } catch (e) {
+      chatViewState.status = "Guardado en el dispositivo.";
+    }
   } else {
-    chatViewState.status = "Guardado en el movil.";
+    chatViewState.status = "Guardado en el dispositivo · inicia sesión para sincronizar.";
   }
 
   if (inputEl && typeof presetText !== "string") inputEl.value = "";
