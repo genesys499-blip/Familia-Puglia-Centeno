@@ -851,6 +851,7 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
     { key: "hip_abduction", re: /abduccion de cadera|aduccion de cadera|abductores|aductores/, title: "Cadera · apertura y cierre de piernas", muscles: "Glúteo medio y musculatura aductora.", cue: "Mueve la pierna desde la cadera sin girar el tronco.", accent: "#fb7185" },
     { key: "leg_machine", re: /extension.*cuadriceps|leg extension/, title: "Extensión de rodilla · cuádriceps", muscles: "Cuádriceps.", cue: "Extiende la rodilla con control y vuelve despacio.", accent: "#fb7185" },
     { key: "biceps", re: /curl|biceps|supinacion de antebrazo/, title: "Curl · flexión controlada del codo", muscles: "Bíceps y musculatura flexora del antebrazo.", cue: "Flexiona el codo sin balancear el tronco.", accent: "#fb7185" },
+    { key: "straight_pulldown", re: /brazos rectos.*(pulldown|jalon|banda)|pulldown.*brazos rectos|jalon.*brazos rectos/, title: "Pulldown con brazos rectos · extensión de hombro", muscles: "Dorsal ancho, redondo mayor y tríceps como estabilizador.", cue: "Lleva la banda o barra desde arriba hasta los muslos con los codos casi extendidos.", accent: "#fb7185" },
     { key: "pulldown", re: /jalon|pulldown|pull.?down|dominada|traccion descendente|ski erg|skierg/, title: "Tracción vertical · espalda", muscles: "Dorsal ancho, bíceps y musculatura escapular.", cue: "Lleva los codos hacia las costillas y controla el regreso.", accent: "#fb7185" },
     { key: "row", re: /remo|row|face pull|remo alto|encogimiento|retraccion escapular|arrastre de toalla|arrastre/, title: "Remo · tracción horizontal", muscles: "Dorsal ancho, romboides y deltoides posterior.", cue: "Lleva los codos atrás y junta las escápulas sin encorvarte.", accent: "#fb7185" },
     { key: "snatch", re: /snatch|arrancada unilateral/, title: "Arrancada ligera · extensión y recepción", muscles: "Glúteos, hombros y musculatura estabilizadora.", cue: "Extiende la cadera y guía la carga cerca del cuerpo.", accent: "#fb7185" },
@@ -885,53 +886,56 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
   var gear = "";
   var muscle = "";
   var floor = '<line x1="10" y1="101" x2="158" y2="101" stroke="#64748b" stroke-width="3" stroke-linecap="round"/>';
-  var front = '<circle cx="84" cy="15" r="8" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/>' +
-    '<path d="M77 13 Q78 4 87 7 Q93 10 91 17 Q87 12 77 13Z" fill="#252b38"/><path d="M91 13 Q98 15 94 22" fill="none" stroke="#252b38" stroke-width="3" stroke-linecap="round"/>' +
-    '<path d="M79 23 L77 28 M89 23 L91 28" stroke="' + skin + '" stroke-width="5"/>' +
-    '<path d="M69 29 Q76 25 83 28 Q91 25 99 29 L104 48 Q101 58 98 68 Q84 73 70 68 Q67 56 64 48Z" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45" stroke-width="1"/>' +
-    '<path d="M69 35 Q84 30 99 35 L97 47 Q84 52 71 47Z" fill="url(#' + uid + 'top)" stroke="#dbeafe" stroke-opacity=".28"/>' +
-    '<path d="M70 68 Q84 73 98 68 L96 78 Q84 82 72 78Z" fill="url(#' + uid + 'shorts)" stroke="#dbeafe" stroke-opacity=".3"/>' +
-    '<path d="M73 77 Q70 87 72 99 M82 79 Q82 89 82 99 M89 79 Q91 89 91 99 M96 77 Q99 88 98 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>' +
-    '<path d="M64 34 Q58 43 61 54 M104 34 Q110 43 107 54" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>';
-  var back = '<circle cx="84" cy="15" r="8" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M77 13 Q78 4 87 7 Q93 10 91 17 Q87 12 77 13Z" fill="#252b38"/>' +
-    '<path d="M70 29 Q84 25 98 29 L103 50 Q99 61 97 69 Q84 74 71 69 Q68 57 65 50Z" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/>' +
-    '<path d="M78 32 Q84 42 90 32 L91 53 Q84 60 77 53Z" fill="url(#' + uid + 'top)" opacity=".8"/>' +
-    '<path d="M70 68 Q84 73 98 68 L96 78 Q84 82 72 78Z" fill="url(#' + uid + 'shorts)"/>' +
-    '<path d="M73 77 Q70 87 72 99 M82 79 Q82 89 82 99 M89 79 Q91 89 91 99 M96 77 Q99 88 98 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/>' +
-    '<path d="M65 34 Q58 43 61 54 M103 34 Q110 43 107 54" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>';
-  var chestGlow = '<path d="M70 36 Q76 31 82 36 L82 45 Q76 48 71 44Z M86 36 Q92 31 98 36 L97 44 Q91 48 86 45Z" fill="url(#' + uid + 'active)"/>';
-  var backGlow = '<path d="M67 35 Q73 30 78 35 L78 54 Q72 57 68 51Z M90 35 Q96 30 101 35 L100 51 Q96 57 90 54Z" fill="url(#' + uid + 'active)"/>';
-  var shoulderGlow = '<ellipse cx="65" cy="35" rx="7" ry="6" fill="url(#' + uid + 'active)"/><ellipse cx="103" cy="35" rx="7" ry="6" fill="url(#' + uid + 'active)"/>';
-  var armGlow = '<ellipse cx="63" cy="44" rx="5" ry="9" fill="url(#' + uid + 'active)"/><ellipse cx="105" cy="44" rx="5" ry="9" fill="url(#' + uid + 'active)"/>';
-  var absGlow = '<path d="M76 49 Q84 46 92 49 L91 65 Q84 69 77 65Z" fill="url(#' + uid + 'active)"/><path d="M80 53 L88 53 M80 58 L88 58 M80 63 L88 63" stroke="#fee2e2" stroke-opacity=".7" stroke-width="1"/>';
-  var legGlow = '<path d="M72 78 Q78 77 81 81 L79 94 Q75 97 72 92Z M88 81 Q92 77 97 78 L96 92 Q93 97 89 94Z" fill="url(#' + uid + 'active)"/>';
-  var gluteGlow = '<ellipse cx="74" cy="68" rx="8" ry="6" fill="url(#' + uid + 'active)"/><ellipse cx="94" cy="68" rx="8" ry="6" fill="url(#' + uid + 'active)"/>';
-  var keyFigures = {
+  var front = '<ellipse cx="84" cy="15" rx="7" ry="8" fill="' + skin + '"/><path d="M78 14 Q78 5 86 7 Q93 9 91 17 Q87 12 78 14Z M91 13 Q99 15 96 23 Q94 21 92 20Z" fill="#332a2b"/>' +
+    '<path d="M70 29 Q76 25 84 28 Q92 25 98 29 Q103 33 104 43 L98 59 Q94 66 97 71 L92 78 L76 78 L71 71 Q74 65 70 59 L64 43 Q65 34 70 29Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".48" stroke-width="1"/>' +
+    '<path d="M70 34 Q77 30 83 33 L83 46 Q76 48 71 44Z M85 33 Q92 30 99 34 L98 44 Q92 48 85 46Z" fill="url(#' + uid + 'top)" stroke="#dbeafe" stroke-opacity=".28"/>' +
+    '<path d="M75 64 Q84 67 94 64 L98 78 Q84 82 70 78Z" fill="url(#' + uid + 'shorts)" stroke="#dbeafe" stroke-opacity=".28"/>' +
+    '<path d="M73 77 Q70 82 71 88 L69 97 Q69 100 73 100 Q76 100 77 97 L80 88 Q82 83 82 79 M86 79 Q87 84 89 89 L91 97 Q92 100 96 99 Q99 98 97 95 L95 86 Q94 81 96 77" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M68 33 Q62 39 63 47 L66 54 Q68 57 71 55 L72 51 L70 43 M100 33 Q106 39 105 47 L102 54 Q100 57 97 55 L96 51 L98 43" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>';
+  var back = '<ellipse cx="84" cy="15" rx="7" ry="8" fill="' + skin + '"/><path d="M78 14 Q78 5 86 7 Q93 9 91 17 Q87 12 78 14Z M91 13 Q99 15 96 23 Q94 21 92 20Z" fill="#332a2b"/>' +
+    '<path d="M70 29 Q76 25 84 28 Q92 25 98 29 Q103 33 104 43 L98 59 Q94 66 97 71 L92 78 L76 78 L71 71 Q74 65 70 59 L64 43 Q65 34 70 29Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".48" stroke-width="1"/>' +
+    '<path d="M69 34 Q84 29 99 34 L97 57 Q84 64 71 57Z" fill="url(#' + uid + 'top)" stroke="#dbeafe" stroke-opacity=".28"/>' +
+    '<path d="M75 64 Q84 67 94 64 L98 78 Q84 82 70 78Z" fill="url(#' + uid + 'shorts)" stroke="#dbeafe" stroke-opacity=".28"/>' +
+    '<path d="M73 77 Q70 82 71 88 L69 97 Q69 100 73 100 Q76 100 77 97 L80 88 Q82 83 82 79 M86 79 Q87 84 89 89 L91 97 Q92 100 96 99 Q99 98 97 95 L95 86 Q94 81 96 77" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<path d="M68 33 Q62 39 63 47 L66 54 Q68 57 71 55 L72 51 L70 43 M100 33 Q106 39 105 47 L102 54 Q100 57 97 55 L96 51 L98 43" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".24" stroke-width=".7" stroke-linecap="round" stroke-linejoin="round"/>';
+  var chestGlow = '<path d="M71 36 Q76 32 82 35 Q84 38 82 45 Q77 47 72 44Z M86 35 Q92 32 97 36 L96 44 Q91 47 86 45 Q84 38 86 35Z" fill="url(#' + uid + 'active)" opacity=".86"/>';
+  var backGlow = '<path d="M69 37 Q73 33 79 35 L80 54 Q76 58 71 54Z M89 35 Q95 33 99 37 L97 54 Q92 58 88 54Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
+  var shoulderGlow = '<path d="M65 34 Q68 30 72 33 Q75 37 71 41 Q67 42 65 38Z M96 33 Q100 30 103 34 L103 38 Q100 42 96 41 Q93 37 96 33Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
+  var armGlow = '<path d="M64 39 Q68 38 69 42 L71 50 Q70 54 67 54 L64 48Z M99 42 Q100 38 104 39 L104 48 L101 54 Q98 54 97 50Z" fill="url(#' + uid + 'active)" opacity=".82"/>';
+  var absGlow = '<path d="M76 48 Q84 46 92 48 L90 64 Q84 67 78 64Z" fill="url(#' + uid + 'active)" opacity=".78"/>';
+  var legGlow = '<path d="M72 78 Q77 77 80 80 L77 91 Q75 95 71 94 L70 88Z M88 80 Q91 77 96 78 L97 88 L94 94 Q90 95 89 91Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
+  var gluteGlow = '<path d="M71 65 Q77 62 83 66 L82 74 Q77 77 72 73Z M85 66 Q91 62 97 65 L96 73 Q91 77 86 74Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
+  var keyFigures =  var keyFigures = {
     chest_press: function() {
-      gear = '<line x1="14" y1="50" x2="47" y2="50" stroke="#f8fafc" stroke-width="2" stroke-dasharray="4 3"/><rect x="10" y="42" width="5" height="18" rx="2" fill="#94a3b8"/>';
-      body = front + '<path d="M64 36 L52 43 L42 47 M104 36 L116 43 L126 47" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M64 36 L57 42 L54 48 M104 36 L111 42 L114 48;M64 36 L52 43 L42 47 M104 36 L116 43 L126 47;M64 36 L57 42 L54 48 M104 36 L111 42 L114 48" dur="2s" repeatCount="indefinite"/></path><circle cx="42" cy="47" r="3" fill="#f8fafc"/><circle cx="126" cy="47" r="3" fill="#f8fafc"/>';
-      muscle = chestGlow + shoulderGlow;
-      return "Press de pecho · empuje horizontal";
+      gear = '<path d="M43 40 L43 81 M37 42 L49 42 M43 77 L111 77" fill="none" stroke="#64748b" stroke-width="4" stroke-linecap="round"/><rect x="106" y="34" width="5" height="22" rx="2" fill="#94a3b8"/>';
+      body = '<path d="M51 17 Q44 18 44 26 Q45 32 52 33 Q59 31 58 25 Q58 18 51 17Z" fill="' + skin + '"/><path d="M46 24 Q47 15 55 18 Q61 20 57 28 Q53 24 46 24Z" fill="#332a2b"/>' +
+        '<path d="M51 33 Q59 34 65 39 L74 55 L69 66 L54 62 L49 45Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".45"/><path d="M53 36 L65 41 L70 55 L58 58 L51 46Z" fill="url(#' + uid + 'top)"/>' +
+        '<path d="M56 59 Q66 59 72 63 L76 70 L63 75 L52 68Z" fill="url(#' + uid + 'shorts)"/>' +
+        '<path d="M59 68 Q71 68 87 70 L101 74 L98 80 L71 78 L57 75 M62 70 L77 79 L83 88 L82 98 M76 70 L88 78 L101 79 L102 97" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round"><animate attributeName="d" values="M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46;M61 39 Q70 40 77 36 L99 35 M63 45 Q73 46 79 48 L99 48;M61 39 Q70 40 77 40 L99 40 M63 45 Q73 46 79 46 L99 46" dur="2s" repeatCount="indefinite"/></path><path d="M97 38 L104 38 M97 48 L104 48" stroke="#fbbf24" stroke-width="3"/>';
+      muscle = '<path d="M56 39 Q61 37 66 41 L69 52 L59 51Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
+      return "Press de pecho · empuje horizontal sentado";
     },
+    pushup: function()
     pushup: function() {
-      gear = /declinad/.test(label) ? '<rect x="137" y="55" width="24" height="45" rx="3" fill="#475569"/><path d="M139 60 L159 60" stroke="#94a3b8" stroke-width="2"/>' : "";
-      body = '<circle cx="29" cy="48" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M24 45 Q25 37 33 41 L36 48Z" fill="#252b38"/>' +
-        '<path d="M36 50 Q64 48 91 58 L113 57" fill="none" stroke="' + skin + '" stroke-width="15" stroke-linecap="round"/><path d="M43 48 Q65 47 85 55" stroke="url(#' + uid + 'top)" stroke-width="10" stroke-linecap="round"/>' +
-        '<path d="M107 57 Q128 53 145 47 L151 47" fill="none" stroke="' + skin + '" stroke-width="9" stroke-linecap="round"/>' +
-        '<path d="M48 54 L41 72 L31 98 M51 55 L60 72 L70 98" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
-        '<path d="M45 51 L39 70 L35 94 M46 51 L58 69 L66 94" fill="none" stroke="' + skin + '" stroke-width="5.5" stroke-linecap="round"><animate attributeName="d" values="M45 51 L39 70 L35 94 M46 51 L58 69 L66 94;M45 51 L47 77 L39 94 M46 51 L50 78 L67 94;M45 51 L39 70 L35 94 M46 51 L58 69 L66 94" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = '<ellipse cx="65" cy="52" rx="12" ry="5" fill="url(#' + uid + 'active)"/>';
-      return "Flexión · línea corporal estable";
+      gear = /declinad/.test(label) ? '<path d="M137 72 L160 72 L160 98 L137 98Z" fill="#475569"/><path d="M139 76 L158 76" stroke="#94a3b8" stroke-width="2"/>' : '';
+      body = '<circle cx="27" cy="39" r="7" fill="' + skin + '"/><path d="M21 37 Q22 29 30 32 Q35 35 33 41 Q28 37 21 37Z" fill="#332a2b"/>' +
+        '<path d="M34 41 Q54 40 74 48 Q93 56 113 55 L143 49 Q150 48 153 51 Q149 56 140 58 L112 64 Q91 66 72 58 L44 52Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".38" stroke-width="1"/>' +
+        '<path d="M41 43 Q57 43 75 50 Q91 56 111 57 L119 58 L111 62 Q90 63 71 56 L45 50Z" fill="url(#' + uid + 'top)"/>' +
+        '<path d="M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".28" stroke-width=".7" stroke-linejoin="round"><animate attributeName="d" values="M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z;M48 51 Q55 54 62 55 L51 66 L46 76 L42 73 L45 61Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z;M48 51 Q55 54 62 55 L49 62 L38 69 L34 66 L43 57Z M52 52 Q61 55 70 57 L61 65 L52 73 L48 69 L56 59Z" dur="2s" repeatCount="indefinite"/></path>' +
+        '<path d="M68 57 Q86 62 105 62 L128 71 L149 73 M78 59 Q92 64 105 64 L121 76 L143 79" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M43 50 Q50 51 57 54" stroke="url(#' + uid + 'active)" stroke-width="5" stroke-linecap="round" opacity=".8"/>';
+      muscle = '<path d="M48 45 Q58 45 68 50 L64 55 Q55 53 47 51Z" fill="url(#' + uid + 'active)" opacity=".75"/>';
+      return "Flexión · cuerpo alineado y descenso del pecho";
     },
-    overhead_press: function() {
-      body = front + '<path d="M64 34 L58 23 L59 9 M104 34 L110 23 L109 9" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M64 34 L61 22 L63 11 M104 34 L107 22 L105 11;M64 34 L58 23 L59 9 M104 34 L110 23 L109 9;M64 34 L61 22 L63 11 M104 34 L107 22 L105 11" dur="2s" repeatCount="indefinite"/></path><path d="M55 8 L113 8" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
-      muscle = shoulderGlow + armGlow;
-      return "Press vertical · carga sobre la cabeza";
-    },
-    lateral_raise: function() {
-      body = front + '<path d="M64 34 L55 38 L48 39 M104 34 L113 38 L120 39" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 34 L60 44 L57 51 M104 34 L108 44 L111 51;M64 34 L55 38 L48 39 M104 34 L113 38 L120 39;M64 34 L60 44 L57 51 M104 34 L108 44 L111 51" dur="2s" repeatCount="indefinite"/></path><circle cx="48" cy="39" r="4" fill="#fbbf24"/><circle cx="120" cy="39" r="4" fill="#fbbf24"/>';
-      muscle = shoulderGlow;
-      return "Elevación lateral · brazos en plano del hombro";
+    straight_pulldown: function() {
+      gear = '<path d="M72 10 L121 10 M121 10 L121 30" stroke="#94a3b8" stroke-width="4"/><path d="M91 33 L121 33" stroke="#fbbf24" stroke-width="3"/>';
+      body = '<circle cx="62" cy="28" r="7" fill="' + skin + '"/><path d="M56 26 Q57 18 65 21 Q70 24 68 31 Q62 26 56 26Z" fill="#332a2b"/>' +
+        '<path d="M67 35 Q77 36 85 45 L99 59 L91 67 L76 58 L64 49Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".4"/><path d="M68 37 L78 41 L92 57 L85 60 L73 49Z" fill="url(#' + uid + 'top)"/>' +
+        '<path d="M91 63 L104 68 L106 77 L92 81 L82 73Z" fill="url(#' + uid + 'shorts)"/><path d="M88 77 L81 87 L77 98 M101 77 L108 87 L111 98" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<path d="M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61;M70 39 Q83 44 94 52 L111 67 M74 43 Q87 48 98 57 L116 71;M70 39 Q83 39 94 43 L111 57 M74 43 Q87 43 98 48 L116 61" dur="2s" repeatCount="indefinite"/></path>';
+      muscle = backGlow + shoulderGlow;
+      return "Pulldown con brazos rectos · hombros hacia las caderas";
     },
     biceps: function() {
       body = front + '<path d="M64 34 L58 44 L59 50 M104 34 L110 44 L109 50" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 34 L56 48 L56 61 M104 34 L112 48 L112 61;M64 34 L58 44 L59 50 M104 34 L110 44 L109 50;M64 34 L56 48 L56 61 M104 34 L112 48 L112 61" dur="1.8s" repeatCount="indefinite"/></path><circle cx="59" cy="50" r="4" fill="#fbbf24"/><circle cx="109" cy="50" r="4" fill="#fbbf24"/>';
@@ -944,16 +948,27 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
       return "Extensión · tríceps";
     },
     row: function() {
-      body = '<circle cx="75" cy="25" r="7" fill="' + skin + '" stroke="#f8fafc" stroke-opacity=".45"/><path d="M70 22 Q71 14 79 18 L82 25Z" fill="#252b38"/><path d="M77 33 L88 61 L107 68" fill="none" stroke="' + skin + '" stroke-width="15" stroke-linecap="round"/><path d="M79 36 L91 62 L108 68" fill="none" stroke="url(#' + uid + 'top)" stroke-width="10" stroke-linecap="round"/><path d="M106 68 L112 98 M106 68 L87 98" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"/><path d="M81 40 L67 48 L61 57 M84 42 L99 49 L105 59" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round"><animate attributeName="d" values="M81 40 L65 48 L58 55 M84 42 L98 50 L106 57;M81 40 L72 49 L74 57 M84 42 L94 49 L96 57;M81 40 L65 48 L58 55 M84 42 L98 50 L106 57" dur="2s" repeatCount="indefinite"/></path><circle cx="58" cy="55" r="4" fill="#fbbf24"/><circle cx="106" cy="57" r="4" fill="#fbbf24"/>';
-      muscle = backGlow;
-      return "Remo · codos hacia atrás";
+      gear = '<path d="M28 66 L127 66 L137 91 L42 91Z" fill="#475569" opacity=".9"/><path d="M38 91 L34 100 M128 91 L132 100" stroke="#94a3b8" stroke-width="4"/>';
+      body = '<circle cx="34" cy="29" r="7" fill="' + skin + '"/><path d="M28 27 Q29 19 37 22 Q42 25 40 32 Q35 28 28 27Z" fill="#332a2b"/>' +
+        '<path d="M40 33 Q55 34 73 44 L96 50 Q106 52 112 57 L107 64 Q96 60 88 59 L66 54 L48 47Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".4" stroke-width="1"/>' +
+        '<path d="M44 36 Q57 38 73 47 L91 51 L84 57 L65 51 L48 45Z" fill="url(#' + uid + 'top)"/>' +
+        '<path d="M102 57 Q116 56 132 55 L144 59 L142 64 L125 65 L109 64Z M111 61 L132 65 L144 75" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>' +
+        '<path d="M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54" fill="none" stroke="' + skin + '" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54;M53 42 Q51 47 60 48 L72 48 M60 44 Q67 48 77 49 L86 50;M53 42 Q47 50 51 58 L63 61 M60 44 Q65 52 74 54 L82 54" dur="2s" repeatCount="indefinite"/></path>' +
+        '<circle cx="62" cy="61" r="3" fill="#fbbf24"/><circle cx="82" cy="54" r="3" fill="#fbbf24"/>';
+      muscle = '<path d="M48 38 Q56 37 62 42 L69 47 L63 51 Q55 47 48 45Z" fill="url(#' + uid + 'active)" opacity=".8"/>';
+      return "Remo inclinado · codos hacia atrás";
     },
+    pulldown:
     pulldown: function() {
-      gear = '<line x1="43" y1="11" x2="125" y2="11" stroke="#94a3b8" stroke-width="4"/><line x1="84" y1="11" x2="84" y2="23" stroke="#fbbf24" stroke-width="2"/>';
-      body = front + '<path d="M64 34 L57 24 L58 12 M104 34 L111 24 L110 12" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"><animate attributeName="d" values="M64 34 L58 22 L58 12 M104 34 L110 22 L110 12;M64 34 L72 39 L77 48 M104 34 L96 39 L91 48;M64 34 L58 22 L58 12 M104 34 L110 22 L110 12" dur="2s" repeatCount="indefinite"/></path>';
-      muscle = backGlow + armGlow;
-      return "Jalón · tracción vertical hacia el pecho";
+      gear = '<path d="M43 10 L126 10" stroke="#94a3b8" stroke-width="4"/><path d="M43 10 L43 99 M43 43 L63 43" stroke="#64748b" stroke-width="3"/><path d="M55 75 L120 75" stroke="#64748b" stroke-width="4"/><path d="M60 75 L60 96 M113 75 L113 96" stroke="#64748b" stroke-width="3"/>';
+      body = '<circle cx="84" cy="22" r="7" fill="' + skin + '"/><path d="M78 20 Q79 12 87 15 Q92 18 90 25 Q84 20 78 20Z" fill="#332a2b"/>' +
+        '<path d="M76 30 Q84 27 92 30 L97 51 Q94 59 91 66 L77 66 Q74 58 71 51Z" fill="' + skin + '" stroke="#fff1e8" stroke-opacity=".42"/><path d="M76 33 Q84 30 92 33 L94 50 Q84 55 74 50Z" fill="url(#' + uid + 'top)"/>' +
+        '<path d="M77 64 L92 64 L94 73 Q84 77 75 73Z" fill="url(#' + uid + 'shorts)"/><path d="M78 72 L74 82 L72 95 M90 72 L94 82 L96 95" stroke="' + skin + '" stroke-width="7" stroke-linecap="round"/>' +
+        '<path d="M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14;M74 34 Q68 40 68 48 L68 54 M94 34 Q100 40 100 48 L100 54;M74 34 Q68 27 64 21 L61 14 M94 34 Q100 27 104 21 L107 14" dur="2s" repeatCount="indefinite"/></path><path d="M58 14 L110 14" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>';
+      muscle = backGlow + shoulderGlow;
+      return "Jalón al pecho · tracción vertical sentado";
     },
+    squat:
     squat: function() {
       body = front + '<path d="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" fill="none" stroke="' + skin + '" stroke-width="8" stroke-linecap="round"><animate attributeName="d" values="M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99;M72 76 L65 83 L75 92 M81 77 L74 84 L78 92 M91 77 L98 84 L94 92 M98 76 L105 83 L96 92;M73 78 L68 88 L71 99 M82 79 L78 89 L78 99 M90 79 L94 89 L94 99 M97 78 L103 88 L101 99" dur="2.2s" repeatCount="indefinite"/></path><path d="M65 98 L77 98 M91 98 L104 98" stroke="#e2e8f0" stroke-width="3"/>';
       muscle = legGlow + gluteGlow;
@@ -1005,6 +1020,7 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
     }
   };
   if (key === "plank" && /pallof|anti.?rotacion/.test(label)) key = "pallof";
+  keyFigures.straight_pulldown = keyFigures.straight_pulldown || keyFigures.pulldown;
   keyFigures.mobility = function() {
     body = '<circle cx="42" cy="46" r="7" fill="' + skin + '"/><path d="M37 42 Q38 34 46 38 L49 45Z" fill="#252b38"/><path d="M49 51 L102 59" stroke="url(#' + uid + 'top)" stroke-width="14" stroke-linecap="round"/><path d="M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84" fill="none" stroke="' + skin + '" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" values="M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84;M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L72 62 L91 68 M102 59 L122 73 L139 84;M57 54 L44 74 L42 97 M97 58 L107 77 L108 97 M54 51 L40 68 L48 78 M102 59 L122 73 L139 84" dur="2.4s" repeatCount="indefinite"/></path>';
     muscle = backGlow; return "Thread the Needle · rotación torácica";
@@ -1150,12 +1166,12 @@ function getExerciseVisualAnimationSVG(exType, exName, exTag, exDescription) {
   else if (tag && /core|abdomen|oblicuo/.test(tag)) muscleText = "Transverso abdominal, recto y oblicuos.";
   return '' +
     '<div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;width:100%;">' +
-      '<svg width="176" height="118" viewBox="0 0 168 112" role="img" aria-label="Figura femenina 3D: ' + escapeAttr(movementTitle) + '" xmlns="http://www.w3.org/2000/svg" style="flex:0 0 176px;background:#0f172a;border:1px solid rgba(148,163,184,.3);border-radius:11px;">' + svg + '</svg>' +
+      '<svg width="176" height="118" viewBox="0 0 168 112" role="img" aria-label="Ilustración de ejercicio: ' + escapeAttr(movementTitle) + '" xmlns="http://www.w3.org/2000/svg" style="flex:0 0 176px;background:#0f172a;border:1px solid rgba(148,163,184,.3);border-radius:11px;">' + svg + '</svg>' +
       '<div style="font-size:.72rem;color:var(--text-muted);line-height:1.32;flex:1;min-width:170px;">' +
         '<b style="display:block;color:' + d.accent + ';margin-bottom:3px;">' + escapeAttr(movementTitle) + '</b>' +
         '<div><b style="color:var(--text-main);">Músculos:</b> ' + escapeAttr(muscleText) + '</div>' +
         '<div style="margin-top:3px;"><b style="color:var(--text-main);">Cómo hacerlo:</b> ' + escapeAttr(d.cue) + '</div>' +
-        '<div style="font-size:.63rem;margin-top:3px;opacity:.8;">Ilustración anatómica original con volumen 3D y músculo activo resaltado.</div>' +
+        '<div style="font-size:.63rem;margin-top:3px;opacity:.8;">Figura femenina ilustrada; la zona activa aparece resaltada.</div>' +
       '</div>' +
     '</div>';
 }
