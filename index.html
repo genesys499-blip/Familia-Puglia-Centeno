@@ -252,6 +252,19 @@
       border:1px solid #475569; background:#0b1222; color:#f8fafc; font-size:1rem;
     }
     #auth-screen input:focus { outline:2px solid #818cf8; border-color:#818cf8; }
+    #auth-screen .auth-password-wrap { position:relative; }
+    #auth-screen .auth-password-wrap input { padding-right:3rem; }
+    #auth-screen .auth-password-toggle {
+      position:absolute; right:.3rem; top:50%; transform:translateY(-50%);
+      display:grid; place-items:center; width:2.45rem; height:2.45rem; margin:0; padding:.45rem;
+      border:0; border-radius:8px; background:transparent; color:#cbd5e1;
+    }
+    #auth-screen .auth-password-toggle:hover { background:rgba(148,163,184,.14); color:#fff; }
+    #auth-screen .auth-password-toggle:focus-visible { outline:2px solid #818cf8; outline-offset:1px; }
+    #auth-screen .auth-password-toggle svg {
+      width:1.35rem; height:1.35rem; fill:none; stroke:currentColor; stroke-width:1.8;
+      stroke-linecap:round; stroke-linejoin:round;
+    }
     #auth-screen button {
       width:100%; margin-top:1.1rem; padding:.85rem 1rem; border:0; border-radius:10px;
       background:#6366f1; color:white; font-size:.95rem; font-weight:800; cursor:pointer;
@@ -277,7 +290,13 @@
         <label for="auth-email">Correo electrónico</label>
         <input id="auth-email" type="email" autocomplete="username" required placeholder="tu correo">
         <label for="auth-password">Contraseña</label>
-        <input id="auth-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+        <div class="auth-password-wrap">
+          <input id="auth-password" type="password" autocomplete="current-password" required placeholder="Tu contraseña">
+          <button type="button" id="auth-password-toggle" class="auth-password-toggle" aria-label="Mostrar contraseña" aria-pressed="false" onclick="toggleAuthPasswordVisibility()">
+            <svg class="auth-eye-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg class="auth-eye-closed" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M3 3l18 18"></path><path d="M10.6 5.2A10.7 10.7 0 0 1 12 5c6.3 0 10 7 10 7a15.7 15.7 0 0 1-3.1 3.8"></path><path d="M6.2 6.2C3.5 8 2 12 2 12s3.7 7 10 7c1.3 0 2.5-.3 3.6-.8"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+          </button>
+        </div>
         <button id="auth-submit" type="submit">Entrar</button>
         <div id="auth-status" role="status" aria-live="polite"></div>
       </form>
@@ -407,7 +426,7 @@
   <script src="economia/economia.js"></script>
   <script src="inventario/inventario.js"></script>
   <script src="limpieza/limpieza.js"></script>
-  <script src="turnos/turnos.js"></script>
+  <script src="turnos/turnos.js?v=98c99ac0"></script>
   <script src="entrenamiento/entrenamiento.js?v=bf35876a"></script>
   <script src="evangelios/evangelios.js"></script>
   <script src="biblioteca/biblioteca.js"></script>
@@ -2242,6 +2261,20 @@
       } finally {
         if (authInitializationInProgress === user.id) authInitializationInProgress = null;
       }
+    }
+
+    function toggleAuthPasswordVisibility() {
+      var input = document.getElementById('auth-password');
+      var button = document.getElementById('auth-password-toggle');
+      if (!input || !button) return;
+      var showPassword = input.type === 'password';
+      input.type = showPassword ? 'text' : 'password';
+      button.setAttribute('aria-pressed', showPassword ? 'true' : 'false');
+      button.setAttribute('aria-label', showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña');
+      var eye = button.querySelector('.auth-eye-open');
+      var eyeClosed = button.querySelector('.auth-eye-closed');
+      if (eye) eye.style.display = showPassword ? 'none' : 'block';
+      if (eyeClosed) eyeClosed.style.display = showPassword ? 'block' : 'none';
     }
 
     async function handleAppLogin(event) {
