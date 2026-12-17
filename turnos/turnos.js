@@ -59,12 +59,17 @@ function normalizeShiftEntry(entry) {
   var oldType = String(entry.type || "free").toLowerCase();
   var legacyCourse = oldType === "course" || oldType === "curso";
   var legacyExtra = oldType === "extra";
-  var label = String(entry.label || (oldType === "work" ? "TURNO" : "LIBRE"));
+  var isWork = oldType === "work" || oldType === "shift" || oldType === "turno" ||
+    oldType === "noche" || oldType === "night" || oldType === "tarde" ||
+    oldType === "afternoon";
+  var label = String(entry.label || (isWork ? "TURNO" : "LIBRE"));
+  if (oldType === "noche" || oldType === "night") label = "NOCHE";
+  if (oldType === "tarde" || oldType === "afternoon") label = "TARDE";
   var shiftHours = fpcNumber(entry.shiftHours);
 
-  if (!shiftHours && oldType === "work") {
-    if (/noche/i.test(label)) shiftHours = FPC_NOCHE_HOURS;
-    else if (/tarde/i.test(label)) shiftHours = FPC_TARDE_HOURS;
+  if (!shiftHours && isWork) {
+    if (/noche|night/i.test(label)) shiftHours = FPC_NOCHE_HOURS;
+    else if (/tarde|afternoon/i.test(label)) shiftHours = FPC_TARDE_HOURS;
   }
 
   var extraHours = fpcNumber(entry.extraHours);
@@ -76,7 +81,10 @@ function normalizeShiftEntry(entry) {
     rawCourseHours = entry.course_hours;
   }
   if (legacyCourse) {
-    if (!courseTitle) courseTitle = entry.label || "Curso";
+    if (!courseTitle) {
+      var legacyLabel = String(entry.label || "").trim();
+      courseTitle = /^(libre|curso|course)$/i.test(legacyLabel) ? "" : legacyLabel;
+    }
     if (rawCourseHours === undefined || rawCourseHours === null || rawCourseHours === "") {
       rawCourseHours = entry.hours;
     }
@@ -84,13 +92,13 @@ function normalizeShiftEntry(entry) {
 
   var parsedCourseHours = Math.max(0, fpcNumber(rawCourseHours));
   if (!courseTitle && parsedCourseHours > 0) courseTitle = "Curso";
-  var genericEmptyCourse = courseTitle.toLowerCase() === "curso" && parsedCourseHours === 0;
-  var hasCourse = legacyCourse || (!!courseTitle && !genericEmptyCourse);
+  var genericEmptyCourse = /^(curso|course)$/i.test(courseTitle) && parsedCourseHours === 0;
+  var hasCourse = !!courseTitle && !genericEmptyCourse;
 
-  // Un día representa una sola cosa. Un turno prevalece sobre campos antiguos
-  // que quedaron pegados; un curso real prevalece sobre extras; los cursos
-  // genéricos de 0 horas se tratan como residuos de la versión anterior.
-  if (oldType === "work") {
+  // Cada fecha representa una sola categoría. Los registros antiguos podían
+  // acumular turno, curso y extras; se conserva el dato principal y se limpia
+  // cualquier campo residual para que la tarjeta y sus totales coincidan.
+  if (isWork) {
     return {
       type: "work",
       label: label || "TURNO",
@@ -107,7 +115,7 @@ function normalizeShiftEntry(entry) {
       hours: 0,
       shiftHours: 0,
       extraHours: 0,
-      courseTitle: courseTitle || "Curso",
+      courseTitle: courseTitle,
       courseHours: parsedCourseHours
     };
   }
