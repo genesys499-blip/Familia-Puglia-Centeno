@@ -845,6 +845,8 @@ function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
   var curatedVideos = [
     { re: /remo seal|seal row/, id: "Sm8O4hjJr9M", label: "Seal Row con mancuernas" },
     { re: /remo\s+(?:a\s+un\s+brazo|unilateral).*(?:apoy|banco|silla)/, id: "fZYGcNtMWSc", label: "Remo unilateral con mancuerna y apoyo" },
+    { re: /remo con barra o mancuernas de pie|remo.*barra.*sin balanceo/, id: "CDpMyeaBT64", label: "Remo con barra inclinado, sin balanceo" },
+    { re: /remo alterno en cuadrupedia.*plancha.*mancuernas|remo alterno.*plancha.*mancuernas/, id: "uOnabwPPc2w", label: "Remo renegado alterno modificado" },
     { re: /pulldown.*brazos rectos.*(banda|elastica)|brazos rectos.*(banda|elastica).*pulldown/, id: "10tZlKH7sKY", label: "Pulldown con banda y brazos rectos" },
     { re: /pulldown.*brazos rectos.*(polea|cable)|brazos rectos.*(polea|cable).*pulldown/, id: "CLlpzP02cgs", label: "Pulldown en polea con brazos rectos" },
     { re: /wall slides|deslizamientos de pared/, id: "CC0Lbl5MRkI", label: "Deslizamientos de pared para hombros" },
