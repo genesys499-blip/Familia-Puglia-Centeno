@@ -860,7 +860,12 @@ function isCompatibleInventoryAddition(recipe, item) {
   var isBreakfastOrSnack = recipe.moment === "desayuno" || recipe.moment === "merienda";
   var isEgg = /huevo/i.test(normalizeIng(item.name));
   if (role === "seasoning") {
-    return !isBreakfastOrSnack || /canela|miel|cacao/.test(normalizeIng(item.name));
+    var seasoningName = normalizeIng(item.name);
+    if (!isBreakfastOrSnack) return true;
+    if (/canela|miel|cacao/.test(seasoningName)) return true;
+    return (recipe.ingredients || []).some(function(ingredient) {
+      return /huevo|pollo|pavo|queso/.test(normalizeIng(ingredient.key));
+    });
   }
   if (!isBreakfastOrSnack) {
     return role === "savory_protein" || role === "carb_base" || role === "veggie";
