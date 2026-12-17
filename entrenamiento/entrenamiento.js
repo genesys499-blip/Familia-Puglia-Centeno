@@ -2381,9 +2381,9 @@ function generateNewDynamicRoutine() {
 
 function getClaraLocationPool() {
   if (currentWorkoutLocation === "casa") {
-    return { info: "Enfoque Clara (En Casa): Adaptación con mancuernas, gomas, discos y esterilla cuidando lumbar y zona operada." };
+    return { info: "Enfoque Clara (En Casa): Material compartido de casa: mancuernas, barras y gomas elásticas, además de ejercicios con peso corporal." };
   }
-  return { info: "Enfoque Clara (Gimnasio): Catálogo unificado de 30 ejercicios por grupo con enfoque operativo y protección lumbar." };
+  return { info: "Enfoque Clara (Gimnasio del trabajo): Máquinas, poleas y pesos libres según el ejercicio. En CrossFit/HYROX se usan movimientos funcionales y el material disponible en ese gimnasio." };
 }
 
 function getClaraGeneratedExercisesForSelectedGroups() {
@@ -2734,7 +2734,7 @@ function renderClaraWorkoutModule(container) {
     { key: "core", label: "Core & Protección (30)" },
     { key: "piernas", label: "Piernas & Glúteos (30)" },
     { key: "hombros", label: "Hombros (30)" },
-    { key: "crossfit", label: "CrossFit / HYROX Casa (30)" }
+    { key: "crossfit", label: currentWorkoutLocation === "casa" ? "CrossFit / HYROX Casa (30)" : "CrossFit / HYROX Gimnasio (30)" }
   ];
 
   var html = '' +
@@ -2859,7 +2859,7 @@ function renderGenesysWorkoutModule(container) {
 
     '<div class="battle-header-card" style="background: linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(16,185,129,0.2) 100%); border-color: #34d399;">' +
       '<h3 style="font-size:1.1rem; margin-bottom:0.2rem;">Plan de Entrenamiento - Genesys</h3>' +
-      '<p style="font-size:0.75rem; color:var(--text-muted);">Catálogo orientativo adaptado al material de casa. No es rehabilitación ni garantiza que cada ejercicio sea adecuado para tu espalda; valida los movimientos con tu profesional sanitario.</p>' +
+      '<p style="font-size:0.75rem; color:var(--text-muted);">Rutina de casa con tus mancuernas, barras, gomas elásticas y ejercicios de peso corporal. No es rehabilitación ni garantiza que cada ejercicio sea adecuado para tu espalda; valida los movimientos con tu profesional sanitario.</p>' +
     '</div>' +
 
     '<div class="card" style="margin-bottom:0.75rem;">' +
