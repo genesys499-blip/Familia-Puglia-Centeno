@@ -1953,11 +1953,7 @@ function renderNutritionAndMealsSection() {
       "<div class=\"location-toggle-bar\" style=\"margin-top:0.65rem; margin-bottom:0.35rem;\">" + modeButtonsHtml + "</div>" +
       "<p style=\"font-size:0.7rem;color:var(--text-muted);margin-bottom:0.75rem;\">Cada opción muestra tu objetivo diario final. Se actualiza al cambiar tu peso, estatura, edad, actividad o fórmula de gasto.</p>" +
 
-      "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.55rem; margin-bottom:0.75rem;\">" +
-        "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
-          "<label style=\"font-size:0.74rem;\">Mantenimiento estimado (kcal):</label>" +
-          "<input type=\"number\" id=\"nut-maint-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + tot.baseMaint + "\" min=\"800\" max=\"6000\" onchange=\"updateBodyProfileAndCalc(true)\">" +
-        "</div>" +
+      "<div style=\"display:grid; grid-template-columns:minmax(0, 1fr); gap:0.55rem; margin-bottom:0.75rem;\">" +
         "<div class=\"profile-form-group\" style=\"margin:0; min-width:0;\">" +
           "<label style=\"font-size:0.74rem;\">Calorías del reloj hoy (kcal):</label>" +
           "<input type=\"number\" id=\"nut-watch-input\" class=\"profile-input\" style=\"width:100%; min-width:0; box-sizing:border-box;\" value=\"" + tot.watchKcal + "\" min=\"0\" max=\"8000\" onchange=\"updateBodyProfileAndCalc(false)\">" +
