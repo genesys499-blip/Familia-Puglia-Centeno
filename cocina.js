@@ -4,8 +4,10 @@
    - Permite añadir ingredientes del inventario a una receta para descontarlos al cocinar
    ========================================================= */
 
+var STORAGE_KEY_KITCHEN_VIEW = "fpc_kitchen_view_select_v1";
 var STORAGE_KEY_KITCHEN_MOMENT = "fpc_kitchen_moment_select_v1";
 var STORAGE_KEY_KITCHEN_EXTRAS = "fpc_kitchen_recipe_extras_v1";
+var STORAGE_KEY_KITCHEN_BOOK_CATEGORY = "fpc_kitchen_book_category_v1";
 
 function loadKitchenView() {
   try {
@@ -17,7 +19,7 @@ function loadKitchenView() {
 
 function loadKitchenBookCategory() {
   try {
-    var saved = localStorage.getItem("fpc_kitchen_book_category_v1");
+    var saved = localStorage.getItem(STORAGE_KEY_KITCHEN_BOOK_CATEGORY);
     if (saved) return saved;
   } catch (e) {}
   return "todos";
@@ -42,6 +44,9 @@ function loadKitchenExtras() {
   return {};
 }
 
+var currentKitchenView = loadKitchenView();
+var currentKitchenBookCategory = loadKitchenBookCategory();
+var currentKitchenBookSearch = "";
 var currentKitchenMoment = loadKitchenMoment();
 var recipeExtraIngredients = loadKitchenExtras();
 var activeIngredientPickerRecipeId = null;
@@ -1092,7 +1097,7 @@ function filterKitchenBookCards(value) {
 
 function onKitchenBookCategoryChange(value) {
   currentKitchenBookCategory = value || "todos";
-  try { localStorage.setItem("fpc_kitchen_book_category_v1", currentKitchenBookCategory); } catch (e) {}
+  try { localStorage.setItem(STORAGE_KEY_KITCHEN_BOOK_CATEGORY, currentKitchenBookCategory); } catch (e) {}
   renderKitchenModule(document.getElementById("seccion-dinamica"));
 }
 
