@@ -50,18 +50,19 @@ function fpcNumber(value) {
 }
 
 function normalizeShiftEntry(entry) {
-  if (!entry || typeof entry !== "object") {
-    return { type: "free", label: "LIBRE", hours: 0, extraHours: 0 };
+  function emptyShift() {
+    return { type: "free", label: "LIBRE", hours: 0, shiftHours: 0, extraHours: 0 };
   }
+
+  if (!entry || typeof entry !== "object") return emptyShift();
 
   var oldType = String(entry.type || "free").toLowerCase();
   var legacyCourse = oldType === "course" || oldType === "curso";
   var legacyExtra = oldType === "extra";
-  var type = (legacyCourse || legacyExtra) ? "free" : (oldType === "work" ? "work" : "free");
-  var label = legacyCourse ? "LIBRE" : (legacyExtra ? "LIBRE" : (entry.label || (type === "work" ? "TURNO" : "LIBRE")));
+  var label = String(entry.label || (oldType === "work" ? "TURNO" : "LIBRE"));
   var shiftHours = fpcNumber(entry.shiftHours);
 
-  if (!shiftHours && type === "work") {
+  if (!shiftHours && oldType === "work") {
     if (/noche/i.test(label)) shiftHours = FPC_NOCHE_HOURS;
     else if (/tarde/i.test(label)) shiftHours = FPC_TARDE_HOURS;
   }
@@ -69,13 +70,11 @@ function normalizeShiftEntry(entry) {
   var extraHours = fpcNumber(entry.extraHours);
   if (!extraHours && legacyExtra) extraHours = fpcNumber(entry.hours);
 
-  var courseTitle = entry.courseTitle || "";
+  var courseTitle = String(entry.courseTitle || "").trim();
   var rawCourseHours = entry.courseHours;
-
   if (rawCourseHours === undefined || rawCourseHours === null || rawCourseHours === "") {
     rawCourseHours = entry.course_hours;
   }
-
   if (legacyCourse) {
     if (!courseTitle) courseTitle = entry.label || "Curso";
     if (rawCourseHours === undefined || rawCourseHours === null || rawCourseHours === "") {
@@ -83,24 +82,48 @@ function normalizeShiftEntry(entry) {
     }
   }
 
-  var parsedCourseHours = fpcNumber(rawCourseHours);
-  var hasCourse = legacyCourse || !!courseTitle ||
-    (rawCourseHours !== undefined && rawCourseHours !== null && rawCourseHours !== "");
+  var parsedCourseHours = Math.max(0, fpcNumber(rawCourseHours));
+  if (!courseTitle && parsedCourseHours > 0) courseTitle = "Curso";
+  var genericEmptyCourse = courseTitle.toLowerCase() === "curso" && parsedCourseHours === 0;
+  var hasCourse = legacyCourse || (!!courseTitle && !genericEmptyCourse);
 
-  var result = {
-    type: type,
-    label: label,
-    hours: extraHours,
-    shiftHours: shiftHours,
-    extraHours: extraHours
-  };
-
-  if (hasCourse) {
-    result.courseTitle = courseTitle || "Curso";
-    result.courseHours = Math.max(0, parsedCourseHours);
+  // Un día representa una sola cosa. Un turno prevalece sobre campos antiguos
+  // que quedaron pegados; un curso real prevalece sobre extras; los cursos
+  // genéricos de 0 horas se tratan como residuos de la versión anterior.
+  if (oldType === "work") {
+    return {
+      type: "work",
+      label: label || "TURNO",
+      hours: 0,
+      shiftHours: shiftHours,
+      extraHours: 0
+    };
   }
 
-  return result;
+  if (hasCourse) {
+    return {
+      type: "free",
+      label: "LIBRE",
+      hours: 0,
+      shiftHours: 0,
+      extraHours: 0,
+      courseTitle: courseTitle || "Curso",
+      courseHours: parsedCourseHours
+    };
+  }
+
+  if (legacyExtra || extraHours > 0) {
+    var cleanExtra = Math.max(0, extraHours);
+    return {
+      type: "free",
+      label: "LIBRE",
+      hours: cleanExtra,
+      shiftHours: 0,
+      extraHours: cleanExtra
+    };
+  }
+
+  return emptyShift();
 }
 
 function extractCourseHoursFromEntry(entry) {
@@ -114,51 +137,55 @@ function isCourseEntry(entry) {
 
 function getShiftCalendarLabel(entry) {
   var e = normalizeShiftEntry(entry);
-  var labels = [];
-
-  if (e.type === "work") labels.push(e.label || "TURNO");
-  else labels.push("LIBRE");
-
-  if (e.extraHours > 0) labels.push("+" + e.extraHours + "h EXTRA");
-  if (e.courseTitle) labels.push((e.courseHours > 0 ? e.courseHours + "h " : "") + "CURSO");
-
-  return labels.join(" · ");
+  if (e.type === "work") return e.label || "TURNO";
+  if (e.courseTitle) return (e.courseHours > 0 ? e.courseHours + "h " : "") + "CURSO";
+  if (e.extraHours > 0) return "+" + e.extraHours + "h EXTRA";
+  return "LIBRE";
 }
 
 // Cambiar el turno conserva las horas extras y el curso.
 function setShiftKeepingCourse(dayMap, day, newShift) {
-  var previous = normalizeShiftEntry(dayMap[day]);
-
-  var updated = {
-    type: newShift.type === "work" ? "work" : "free",
-    label: newShift.type === "work" ? (newShift.label || "TURNO") : "LIBRE",
-    hours: 0,
-    shiftHours: newShift.type === "work" ? fpcNumber(newShift.shiftHours) : 0,
-    extraHours: previous.extraHours
-  };
-
-  if (previous.courseTitle) {
-    updated.courseTitle = previous.courseTitle;
-    updated.courseHours = previous.courseHours || 0;
-  }
-
-  dayMap[day] = updated;
+  var isWork = newShift.type === "work";
+  dayMap[day] = isWork
+    ? {
+        type: "work",
+        label: newShift.label || "TURNO",
+        hours: 0,
+        shiftHours: fpcNumber(newShift.shiftHours),
+        extraHours: 0
+      }
+    : {
+        type: "free",
+        label: "LIBRE",
+        hours: 0,
+        shiftHours: 0,
+        extraHours: 0
+      };
 }
 
 function fpcSetExtraHours(dayMap, day, hours) {
-  var previous = normalizeShiftEntry(dayMap[day]);
-  previous.extraHours = Math.max(0, fpcNumber(hours));
-  previous.hours = previous.extraHours;
-  dayMap[day] = previous;
+  var extra = Math.max(0, fpcNumber(hours));
+  dayMap[day] = {
+    type: "free",
+    label: "LIBRE",
+    hours: extra,
+    shiftHours: 0,
+    extraHours: extra
+  };
 }
 
 function fpcSetCourse(dayMap, day, title, hours) {
-  var previous = normalizeShiftEntry(dayMap[day]);
-  previous.courseTitle = title || "Curso";
-  previous.courseHours = Math.max(0, fpcNumber(hours));
-  dayMap[day] = previous;
+  var courseHours = Math.max(0, fpcNumber(hours));
+  dayMap[day] = {
+    type: "free",
+    label: "LIBRE",
+    hours: 0,
+    shiftHours: 0,
+    extraHours: 0,
+    courseTitle: title || "Curso",
+    courseHours: courseHours
+  };
 }
-
 
 /* -------------------- CONSERVAR DATOS DE LOS DÍAS -------------------- */
 
@@ -677,13 +704,22 @@ function resetCurrentMonthToFree() {
 }
 
 
-/* -------------------- EDITAR UN DÍA -------------------- */
+/* -------------------- EDITAR UN DÍA: UNA SOLA OPCIÓN -------------------- */
 
 function closeShiftDayEditor() {
   var editor = document.getElementById("shift-day-editor");
   if (!editor) return;
   document.body.style.overflow = editor.getAttribute("data-previous-overflow") || "";
   editor.remove();
+}
+
+function updateShiftDayEditorFields() {
+  var typeEl = document.getElementById("shift-day-editor-type");
+  var extraFields = document.getElementById("shift-day-editor-extra-fields");
+  var courseFields = document.getElementById("shift-day-editor-course-fields");
+  if (!typeEl) return;
+  if (extraFields) extraFields.style.display = typeEl.value === "extra" ? "block" : "none";
+  if (courseFields) courseFields.style.display = typeEl.value === "curso" ? "block" : "none";
 }
 
 function editShiftDay(day) {
@@ -696,9 +732,10 @@ function editShiftDay(day) {
   var map = yearMap[ACTIVE_MONTH];
   var current = normalizeShiftEntry(map[day]);
   var month = getMonthMeta(ACTIVE_MONTH);
-  var shiftType = current.type === "work"
+  var selectedType = current.type === "work"
     ? (/tarde/i.test(current.label) ? "tarde" : "noche")
-    : "free";
+    : current.courseTitle ? "curso"
+      : current.extraHours > 0 ? "extra" : "free";
   var overlay = document.createElement("div");
   var safeCourseTitle = typeof escapeAttr === "function"
     ? escapeAttr(current.courseTitle || "")
@@ -714,18 +751,24 @@ function editShiftDay(day) {
         '<h3 id="shift-day-editor-title" style="font-size:1rem;margin:0;">Editar día ' + day + ' · ' + month.name + ' ' + ACTIVE_YEAR + '</h3>' +
         '<button type="button" class="btn-secondary" aria-label="Cerrar edición" onclick="closeShiftDayEditor()" style="padding:.35rem .65rem;">✕</button>' +
       '</div>' +
-      '<label for="shift-day-editor-type" style="display:block;margin:.65rem 0 .3rem;font-size:.82rem;font-weight:700;">Turno</label>' +
-      '<select id="shift-day-editor-type" class="mini-select" style="width:100%;box-sizing:border-box;">' +
-        '<option value="free"' + (shiftType === "free" ? " selected" : "") + '>Día libre</option>' +
-        '<option value="noche"' + (shiftType === "noche" ? " selected" : "") + '>Turno de noche (21:45–06:45)</option>' +
-        '<option value="tarde"' + (shiftType === "tarde" ? " selected" : "") + '>Turno de tarde (14:00–22:30)</option>' +
+      '<label for="shift-day-editor-type" style="display:block;margin:.65rem 0 .3rem;font-size:.82rem;font-weight:700;">Qué tendrá este día</label>' +
+      '<select id="shift-day-editor-type" class="mini-select" onchange="updateShiftDayEditorFields()" style="width:100%;box-sizing:border-box;">' +
+        '<option value="free"' + (selectedType === "free" ? " selected" : "") + '>Día libre</option>' +
+        '<option value="noche"' + (selectedType === "noche" ? " selected" : "") + '>Turno de noche (21:45–06:45)</option>' +
+        '<option value="tarde"' + (selectedType === "tarde" ? " selected" : "") + '>Turno de tarde (14:00–22:30)</option>' +
+        '<option value="curso"' + (selectedType === "curso" ? " selected" : "") + '>Curso</option>' +
+        '<option value="extra"' + (selectedType === "extra" ? " selected" : "") + '>Horas extra</option>' +
       '</select>' +
-      '<label for="shift-day-editor-extra" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Horas extras</label>' +
-      '<input id="shift-day-editor-extra" class="profile-input" type="number" min="0" step="0.25" inputmode="decimal" value="' + current.extraHours + '" style="width:100%;box-sizing:border-box;">' +
-      '<label for="shift-day-editor-course-title" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Curso (opcional)</label>' +
-      '<input id="shift-day-editor-course-title" class="profile-input" type="text" maxlength="100" value="' + safeCourseTitle + '" placeholder="Nombre del curso" style="width:100%;box-sizing:border-box;">' +
-      '<label for="shift-day-editor-course-hours" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Horas de curso</label>' +
-      '<input id="shift-day-editor-course-hours" class="profile-input" type="number" min="0" step="0.25" inputmode="decimal" value="' + (current.courseTitle ? current.courseHours : "") + '" placeholder="0" style="width:100%;box-sizing:border-box;">' +
+      '<div id="shift-day-editor-extra-fields" style="display:' + (selectedType === "extra" ? "block" : "none") + ';">' +
+        '<label for="shift-day-editor-extra" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Horas extra</label>' +
+        '<input id="shift-day-editor-extra" class="profile-input" type="number" min="0.25" step="0.25" inputmode="decimal" value="' + (current.extraHours || "") + '" placeholder="Ej. 4" style="width:100%;box-sizing:border-box;">' +
+      '</div>' +
+      '<div id="shift-day-editor-course-fields" style="display:' + (selectedType === "curso" ? "block" : "none") + ';">' +
+        '<label for="shift-day-editor-course-title" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Nombre del curso</label>' +
+        '<input id="shift-day-editor-course-title" class="profile-input" type="text" maxlength="100" value="' + safeCourseTitle + '" placeholder="Nombre del curso" style="width:100%;box-sizing:border-box;">' +
+        '<label for="shift-day-editor-course-hours" style="display:block;margin:.7rem 0 .3rem;font-size:.82rem;font-weight:700;">Horas de curso</label>' +
+        '<input id="shift-day-editor-course-hours" class="profile-input" type="number" min="0" step="0.25" inputmode="decimal" value="' + (current.courseTitle ? current.courseHours : "") + '" placeholder="Ej. 5" style="width:100%;box-sizing:border-box;">' +
+      '</div>' +
       '<div id="shift-day-editor-error" role="alert" style="min-height:1.2rem;margin-top:.45rem;color:#f87171;font-size:.78rem;"></div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin-top:.55rem;">' +
         '<button type="button" class="btn-secondary" onclick="closeShiftDayEditor()">Cancelar</button>' +
@@ -751,57 +794,82 @@ function saveShiftDayFromEditor(day) {
 
   var errorBox = document.getElementById("shift-day-editor-error");
   var typeEl = document.getElementById("shift-day-editor-type");
-  var extraEl = document.getElementById("shift-day-editor-extra");
-  var courseTitleEl = document.getElementById("shift-day-editor-course-title");
-  var courseHoursEl = document.getElementById("shift-day-editor-course-hours");
-  if (!errorBox || !typeEl || !extraEl || !courseTitleEl || !courseHoursEl) return;
+  if (!errorBox || !typeEl) return;
 
-  var extraRaw = String(extraEl.value || "").trim();
-  var courseTitle = String(courseTitleEl.value || "").trim();
-  var courseHoursRaw = String(courseHoursEl.value || "").trim();
-  var extraHours = extraRaw ? Number(extraRaw.replace(",", ".")) : 0;
-  var courseHours = courseHoursRaw ? Number(courseHoursRaw.replace(",", ".")) : 0;
-
-  if (!isFinite(extraHours) || extraHours < 0) {
-    errorBox.textContent = "Introduce unas horas extras válidas (0 o más).";
-    return;
-  }
-  if (!isFinite(courseHours) || courseHours < 0) {
-    errorBox.textContent = "Introduce unas horas de curso válidas (0 o más).";
-    return;
-  }
-  if ((courseTitle && !courseHoursRaw) || (!courseTitle && courseHoursRaw)) {
-    errorBox.textContent = "Para añadir un curso, indica tanto el nombre como las horas.";
-    return;
-  }
-
-  var updated = normalizeShiftEntry(map[day]);
+  var updated;
   if (typeEl.value === "noche") {
-    updated.type = "work";
-    updated.label = "NOCHE";
-    updated.shiftHours = FPC_NOCHE_HOURS;
+    updated = {
+      type: "work",
+      label: "NOCHE",
+      hours: 0,
+      shiftHours: FPC_NOCHE_HOURS,
+      extraHours: 0
+    };
   } else if (typeEl.value === "tarde") {
-    updated.type = "work";
-    updated.label = "TARDE";
-    updated.shiftHours = FPC_TARDE_HOURS;
+    updated = {
+      type: "work",
+      label: "TARDE",
+      hours: 0,
+      shiftHours: FPC_TARDE_HOURS,
+      extraHours: 0
+    };
+  } else if (typeEl.value === "curso") {
+    var courseTitleEl = document.getElementById("shift-day-editor-course-title");
+    var courseHoursEl = document.getElementById("shift-day-editor-course-hours");
+    var courseTitle = courseTitleEl ? String(courseTitleEl.value || "").trim() : "";
+    var courseHoursRaw = courseHoursEl ? String(courseHoursEl.value || "").trim() : "";
+    var courseHours = courseHoursRaw ? Number(courseHoursRaw.replace(",", ".")) : NaN;
+    if (!courseTitle) {
+      errorBox.textContent = "Escribe el nombre del curso.";
+      return;
+    }
+    if (!courseHoursRaw || !isFinite(courseHours) || courseHours < 0) {
+      errorBox.textContent = "Indica cuántas horas duró el curso.";
+      return;
+    }
+    updated = {
+      type: "free",
+      label: "LIBRE",
+      hours: 0,
+      shiftHours: 0,
+      extraHours: 0,
+      courseTitle: courseTitle,
+      courseHours: courseHours
+    };
+  } else if (typeEl.value === "extra") {
+    var extraEl = document.getElementById("shift-day-editor-extra");
+    var extraRaw = extraEl ? String(extraEl.value || "").trim() : "";
+    var extraHours = extraRaw ? Number(extraRaw.replace(",", ".")) : NaN;
+    if (!extraRaw || !isFinite(extraHours) || extraHours <= 0) {
+      errorBox.textContent = "Indica una cantidad de horas extra mayor que 0.";
+      return;
+    }
+    updated = {
+      type: "free",
+      label: "LIBRE",
+      hours: extraHours,
+      shiftHours: 0,
+      extraHours: extraHours
+    };
   } else {
-    updated.type = "free";
-    updated.label = "LIBRE";
-    updated.shiftHours = 0;
-  }
-
-  updated.extraHours = extraHours;
-  updated.hours = extraHours;
-  if (courseTitle && courseHoursRaw) {
-    updated.courseTitle = courseTitle;
-    updated.courseHours = courseHours;
-  } else {
-    delete updated.courseTitle;
-    updated.courseHours = 0;
+    updated = {
+      type: "free",
+      label: "LIBRE",
+      hours: 0,
+      shiftHours: 0,
+      extraHours: 0
+    };
   }
 
   map[day] = updated;
-  shiftStatusMessage = "Día " + day + " actualizado y guardado.";
+  shiftStatusMessage = typeEl.value === "noche" || typeEl.value === "tarde"
+    ? "Turno guardado para el día " + day + "."
+    : typeEl.value === "curso"
+      ? "Curso guardado para el día " + day + "."
+      : typeEl.value === "extra"
+        ? "Horas extra guardadas para el día " + day + "."
+        : "Día " + day + " marcado como libre.";
+
   saveShiftsState();
   closeShiftDayEditor();
   renderShiftsCalendarModule(document.getElementById("seccion-dinamica"));
@@ -816,8 +884,7 @@ function clearShiftDayFromEditor(day) {
     label: "LIBRE",
     hours: 0,
     shiftHours: 0,
-    extraHours: 0,
-    courseHours: 0
+    extraHours: 0
   };
   shiftStatusMessage = "Día " + day + " limpiado.";
   saveShiftsState();
