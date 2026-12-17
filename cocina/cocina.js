@@ -131,7 +131,8 @@ var KITCHEN_RECIPES_DB = [
     ingredients: [
       { key: "arroz", deduct: 100 },
       { key: "huevos", deduct: 2 },
-      { key: "verduras", deduct: 80 }
+      { key: "verduras", deduct: 80 },
+      { key: "atun", deduct: 1 }
     ],
     steps: "Saltea las verduras con el arroz ya cocido, aparta a un lado de la sartén y cuaja los huevos revueltos; intégralo todo y añade el atún escurrido al final."
   },
@@ -223,38 +224,145 @@ var KITCHEN_RECIPES_DB = [
 ];
 
 function normalizeIng(text) {
-  return String(text || "")
-    .toLowerCase()
-    .normalize("NFD")
+  return String(text || "").toLowerCase().normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
-    .trim();
+    .replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+
+function canonicalIngWord(word) {
+  var w = String(word || "");
+  if (w.length > 3 && /s$/.test(w)) w = w.slice(0, -1);
+  var aliases = { banana: "platano", banano: "platano", yogurt: "yogur",
+    papa: "patata", verduras: "verdura", vegetales: "verdura",
+    garbanzos: "garbanzo", lentejas: "lenteja", judias: "judia",
+    alubias: "judia", frijoles: "judia", setas: "hongo", champinon: "hongo" };
+  return aliases[w] || w;
+}
+
+function ingredientNamesMatch(a, b) {
+  var aa = normalizeIng(a).split(" ").filter(Boolean).map(canonicalIngWord);
+  var bb = normalizeIng(b).split(" ").filter(Boolean).map(canonicalIngWord);
+  if (!aa.length || !bb.length) return false;
+  return aa.every(function(word) { return bb.indexOf(word) !== -1; }) ||
+    bb.every(function(word) { return aa.indexOf(word) !== -1; });
+}
+
+function normalizeInventoryUnit(unit) {
+  var value = normalizeIng(unit);
+  if (/^(kg|kilo|kilos|kilogramo|kilogramos)$/.test(value)) return "kg";
+  if (/^(g|gr|gramo|gramos)$/.test(value)) return "g";
+  if (/^(ml|mililitro|mililitros)$/.test(value)) return "ml";
+  if (/^(l|lt|litro|litros)$/.test(value)) return "l";
+  return "ud";
+}
+
+function inferInventoryUnit(name) {
+  var n = normalizeIng(name);
+  if (/arroz|verdura|vegetal|pasta|avena|carne|nuez|fruto seco/.test(n)) return "kg";
+  if (/leche|bebida|caldo|zumo|jugo/.test(n)) return "l";
+  return "ud";
+}
+
+function getInventoryUnit(item) {
+  return normalizeInventoryUnit(item && item.unit ? item.unit : inferInventoryUnit(item && item.name));
+}
+
+function getIngredientDefaultUnit(name) {
+  var n = normalizeIng(name);
+  if (/leche|bebida|caldo|zumo|jugo/.test(n)) return "ml";
+  if (/huevo|platano|banana|aguacate|pan|yogur|salmonete|atun|pavo|patata|queso/.test(n)) return "ud";
+  return "g";
+}
+
+function getPieceWeightGrams(name) {
+  var n = normalizeIng(name);
+  if (/huevo/.test(n)) return 50;
+  if (/platano|banana/.test(n)) return 120;
+  if (/aguacate/.test(n)) return 150;
+  if (/pollo|pavo|carne|salmonete|pescado|atun|tofu/.test(n)) return 150;
+  if (/patata/.test(n)) return 180;
+  if (/pan/.test(n)) return 40;
+  if (/yogur|queso/.test(n)) return 125;
+  return 100;
+}
+
+function convertQuantity(quantity, fromUnit, toUnit, ingredientName) {
+  var amount = Number(quantity);
+  if (!isFinite(amount)) return null;
+  var from = normalizeInventoryUnit(fromUnit), to = normalizeInventoryUnit(toUnit);
+  if (from === to) return amount;
+  var weight = ["g", "kg"];
+  if (weight.indexOf(from) >= 0 && weight.indexOf(to) >= 0) {
+    var grams = from === "kg" ? amount * 1000 : amount;
+    return to === "kg" ? grams / 1000 : grams;
+  }
+  var volume = ["ml", "l"];
+  if (volume.indexOf(from) >= 0 && volume.indexOf(to) >= 0) {
+    var ml = from === "l" ? amount * 1000 : amount;
+    return to === "l" ? ml / 1000 : ml;
+  }
+  if (from === "ud" && weight.indexOf(to) >= 0) {
+    var pieceGrams = amount * getPieceWeightGrams(ingredientName);
+    return to === "kg" ? pieceGrams / 1000 : pieceGrams;
+  }
+  if (weight.indexOf(from) >= 0 && to === "ud") {
+    var totalGrams = from === "kg" ? amount * 1000 : amount;
+    return totalGrams / getPieceWeightGrams(ingredientName);
+  }
+  if (from === "ud" && volume.indexOf(to) >= 0) {
+    var pieceMl = amount * getPieceWeightGrams(ingredientName);
+    return to === "l" ? pieceMl / 1000 : pieceMl;
+  }
+  if (volume.indexOf(from) >= 0 && to === "ud") {
+    var totalMl = from === "l" ? amount * 1000 : amount;
+    return totalMl / getPieceWeightGrams(ingredientName);
+  }
+  return null;
+}
+
+function getInventoryQty(item) {
+  return Math.max(0, Number(String(item && item.qty || 0).replace(",", ".")) || 0);
 }
 
 function getAvailableInventoryItems() {
   if (typeof inventoryData === "undefined" || !Array.isArray(inventoryData)) return [];
-  return inventoryData.filter(function(it) {
-    return it && it.name && (parseFloat(it.qty) || 0) > 0;
+  return inventoryData.filter(function(item) { return item && item.name && getInventoryQty(item) > 0; });
+}
+
+function getMatchingInventoryItems(key) {
+  return getAvailableInventoryItems().filter(function(item) {
+    return ingredientNamesMatch(key, item.name);
+  }).sort(function(a, b) {
+    return normalizeIng(a.name) === normalizeIng(key) ? -1 :
+      normalizeIng(b.name) === normalizeIng(key) ? 1 : 0;
   });
 }
 
-function findMatchingInventoryItem(ingKey) {
-  var items = getAvailableInventoryItems();
-  var kNorm = normalizeIng(ingKey);
-  var kSing = kNorm.endsWith("s") && kNorm.length > 3 ? kNorm.slice(0, -1) : kNorm;
-
-  for (var i = 0; i < items.length; i++) {
-    var it = items[i];
-    var iNorm = normalizeIng(it.name);
-    if (iNorm.indexOf(kNorm) !== -1 || kNorm.indexOf(iNorm) !== -1 || iNorm.indexOf(kSing) !== -1) {
-      return it;
-    }
-  }
-  return null;
+function findMatchingInventoryItem(key) {
+  var matches = getMatchingInventoryItems(key);
+  return matches.length ? matches[0] : null;
 }
 
 function getRecipeExtras(recipeId) {
   var arr = recipeExtraIngredients[recipeId];
   return Array.isArray(arr) ? arr : [];
+}
+
+function defaultPortionForItem(item, role) {
+  var unit = getInventoryUnit(item);
+  if (unit === "kg") return role === "savory_protein" ? 0.15 : role === "sweet_breakfast" ? 0.05 : 0.1;
+  if (unit === "g") return role === "savory_protein" ? 150 : role === "sweet_breakfast" ? 50 : 100;
+  if (unit === "l") return 0.15;
+  if (unit === "ml") return 150;
+  return /huevo/i.test(normalizeIng(item && item.name)) ? 2 : 1;
+}
+
+function makeInventoryRecipeIngredient(item) {
+  return {
+    key: item.name, label: item.name,
+    deduct: defaultPortionForItem(item, classifyIngredientRole(item.name)),
+    unit: getInventoryUnit(item), isExtra: false
+  };
 }
 
 function getAllRecipeIngredients(recipe) {
@@ -263,162 +371,225 @@ function getAllRecipeIngredients(recipe) {
   var merged = [];
 
   for (var i = 0; i < base.length; i++) {
-    merged.push({
-      key: base[i].key,
-      label: base[i].key,
-      deduct: base[i].deduct,
-      isExtra: false
-    });
+    var unit = base[i].unit || getIngredientDefaultUnit(base[i].key);
+    var amount = Number(base[i].deduct) || 1;
+    if (unit === "g" && amount > 0 && amount < 10) amount *= getPieceWeightGrams(base[i].key);
+    merged.push({ key: base[i].key, label: base[i].label || base[i].key, deduct: amount, unit: unit, isExtra: false });
   }
 
   for (var j = 0; j < extras.length; j++) {
-    var ex = extras[j];
-    var alreadyInBase = merged.some(function(m) {
-      return normalizeIng(m.key) === normalizeIng(ex.key);
-    });
+    var extra = extras[j];
+    var item = findMatchingInventoryItem(extra.key);
+    var alreadyInBase = merged.some(function(ingredient) { return ingredientNamesMatch(ingredient.key, extra.key); });
     if (!alreadyInBase) {
       merged.push({
-        key: ex.key,
-        label: ex.label || ex.key,
-        deduct: ex.deduct || 1,
+        key: extra.key, label: extra.label || extra.key,
+        deduct: extra.unit ? (Number(extra.deduct) || 1) : item
+          ? defaultPortionForItem(item, classifyIngredientRole(item.name)) : (Number(extra.deduct) || 1),
+        unit: extra.unit || (item ? getInventoryUnit(item) : getIngredientDefaultUnit(extra.key)),
         isExtra: true
       });
     }
   }
-
   return merged;
+}
+
+function isIngredientInStock(ingredient) {
+  var matches = getMatchingInventoryItems(ingredient.key);
+  var available = 0;
+  for (var i = 0; i < matches.length; i++) {
+    var converted = convertQuantity(getInventoryQty(matches[i]), getInventoryUnit(matches[i]), ingredient.unit, ingredient.key);
+    if (converted !== null) available += Math.max(0, converted);
+  }
+  return available + 0.000001 >= ingredient.deduct;
 }
 
 function evaluateRecipe(recipe) {
   var reqs = getAllRecipeIngredients(recipe);
   if (reqs.length === 0) return { pct: 100, have: [], missing: [], extras: [] };
-
-  var have = [];
-  var missing = [];
-  var extras = [];
-
+  var have = [], missing = [], extras = [];
   for (var i = 0; i < reqs.length; i++) {
     var ing = reqs[i];
     if (ing.isExtra) extras.push(ing.label);
-    if (findMatchingInventoryItem(ing.key)) {
-      have.push(ing.label);
-    } else {
-      missing.push(ing.label);
-    }
+    if (isIngredientInStock(ing)) have.push(ing.label);
+    else missing.push(ing.label);
   }
-
-  return {
-    pct: Math.round((have.length / reqs.length) * 100),
-    have: have,
-    missing: missing,
-    extras: extras
-  };
+  return { pct: Math.round((have.length / reqs.length) * 100), have: have, missing: missing, extras: extras };
 }
 
 function classifyIngredientRole(name) {
   var n = normalizeIng(name);
-  if (n.indexOf("avena") !== -1 || n.indexOf("proteina") !== -1 || n.indexOf("yogur") !== -1 || n.indexOf("platano") !== -1 || n.indexOf("fresa") !== -1 || n.indexOf("cacao") !== -1 || n.indexOf("canela") !== -1 || n.indexOf("leche") !== -1) {
-    return "sweet_breakfast";
-  }
-  if (n.indexOf("pollo") !== -1 || n.indexOf("pavo") !== -1 || n.indexOf("carne") !== -1 || n.indexOf("salmon") !== -1 || n.indexOf("salmonete") !== -1 || n.indexOf("atun") !== -1 || n.indexOf("huevo") !== -1) {
-    return "savory_protein";
-  }
-  if (n.indexOf("arroz") !== -1 || n.indexOf("pasta") !== -1 || n.indexOf("patata") !== -1 || n.indexOf("pan") !== -1) {
-    return "carb_base";
-  }
-  if (n.indexOf("verdura") !== -1 || n.indexOf("espinaca") !== -1 || n.indexOf("aguacate") !== -1 || n.indexOf("tomate") !== -1) {
-    return "veggie";
-  }
+  if (/avena|proteina|yogur|platano|banana|fresa|fruta|cacao|canela|leche|miel|granola|cereal/.test(n)) return "sweet_breakfast";
+  if (/pollo|pavo|carne|ternera|cerdo|salmon|salmonete|atun|pescado|huevo|tofu|queso|garbanzo|lenteja|alubia|judia|frijol/.test(n)) return "savory_protein";
+  if (/arroz|pasta|patata|papa|pan|tortilla|quinoa|cuscus|couscous|fideo|noodle|harina|maiz/.test(n)) return "carb_base";
+  if (/verdura|vegetal|espinaca|aguacate|tomate|cebolla|lechuga|zanahoria|pimiento|calabacin|brocoli|coliflor|champinon|seta|pepino|guisante/.test(n)) return "veggie";
   return "other";
+}
+
+function addDynamicRecipe(target, items, moment, name, style, steps) {
+  var unique = [];
+  items.forEach(function(item) {
+    if (item && item.name && !unique.some(function(old) { return ingredientNamesMatch(old.name, item.name); })) unique.push(item);
+  });
+  if (!unique.length) return;
+  var id = "dyn_" + moment + "_" + unique.map(function(item) {
+    return normalizeIng(item.name).replace(/\s+/g, "_");
+  }).join("_");
+  if (target.some(function(recipe) { return recipe.id === id; })) return;
+  target.push({
+    id: id, name: name, moment: moment, style: style + " · ⚡ Con tu inventario",
+    ingredients: unique.map(makeInventoryRecipeIngredient), steps: steps, isDynamic: true
+  });
+}
+
+function getItemsForRole(items, role) {
+  return items.filter(function(item) { return classifyIngredientRole(item.name) === role; });
 }
 
 function buildDynamicInventorySuggestions(momentFilter) {
   var items = getAvailableInventoryItems();
-  if (items.length === 0) return [];
+  if (!items.length) return [];
+  var sweet = getItemsForRole(items, "sweet_breakfast");
+  var proteins = getItemsForRole(items, "savory_protein");
+  var carbs = getItemsForRole(items, "carb_base");
+  var vegetables = getItemsForRole(items, "veggie");
+  var eggs = proteins.filter(function(item) { return /huevo/i.test(normalizeIng(item.name)); });
+  var bread = carbs.filter(function(item) { return /pan|tortilla/i.test(normalizeIng(item.name)); });
+  var avocados = vegetables.filter(function(item) { return /aguacate/i.test(normalizeIng(item.name)); });
+  var plainVeg = vegetables.filter(function(item) { return !/aguacate/i.test(normalizeIng(item.name)); });
+  var moments = momentFilter === "todos" ? ["desayuno", "almuerzo", "merienda", "cena"] : [momentFilter];
+  var result = [];
 
-  var sweetItems = [];
-  var savoryProteins = [];
-  var carbItems = [];
-  var veggieItems = [];
-
-  for (var i = 0; i < items.length; i++) {
-    var it = items[i];
-    var role = classifyIngredientRole(it.name);
-    if (role === "sweet_breakfast") sweetItems.push(it);
-    else if (role === "savory_protein") savoryProteins.push(it);
-    else if (role === "carb_base") carbItems.push(it);
-    else if (role === "veggie") veggieItems.push(it);
-  }
-
-  var suggestions = [];
-
-  if (sweetItems.length >= 2 && (momentFilter === "todos" || momentFilter === "desayuno" || momentFilter === "merienda")) {
-    var s1 = sweetItems[0];
-    var s2 = sweetItems[1];
-    var hasAvena = normalizeIng(s1.name).indexOf("avena") !== -1 || normalizeIng(s2.name).indexOf("avena") !== -1;
-    var hasProt = normalizeIng(s1.name).indexOf("proteina") !== -1 || normalizeIng(s2.name).indexOf("proteina") !== -1;
-
-    var sweetSteps = "";
-    if (hasAvena && hasProt) {
-      sweetSteps = "Mezcla la avena con un poco de agua o bebida hasta formar una masa/gachas y, cuando esté a tu gusto (o templada para no hacer grumos), incorpora la proteína en polvo removiendo bien; si tienes huevo o fruta, puedes añadirlos desde el botón de ingredientes para dar más cuerpo.";
-    } else if (hasAvena) {
-      sweetSteps = "Hidrata o cuece " + s1.name + " con " + s2.name + " a fuego suave removiendo hasta lograr una textura cremosa o de tortita/bol, ajustando el líquido según prefieras más espeso o ligero.";
-    } else {
-      sweetSteps = "Mezcla " + s1.name + " con " + s2.name + " en un bol o batidora hasta obtener una crema o mezcla homogénea y sírvela al momento.";
+  moments.forEach(function(moment) {
+    if (moment === "desayuno") {
+      sweet.forEach(function(main, index) {
+        var side = sweet.length > 1 ? sweet[(index + 1) % sweet.length] : null;
+        if (side && ingredientNamesMatch(main.name, side.name)) side = null;
+        var combo = side ? [main, side] : [main];
+        addDynamicRecipe(result, combo, moment, combo.map(function(it) { return it.name; }).join(" con "),
+          "Desayuno personalizable", /avena|cereal|granola/i.test(normalizeIng(main.name))
+            ? "Prepara " + main.name + " con " + (side ? side.name : "agua o leche") + " hasta obtener la textura que prefieras."
+            : "Combina " + combo.map(function(it) { return it.name; }).join(" con ") + " y sirve al momento.");
+      });
+      eggs.forEach(function(item) {
+        var combo = [item];
+        if (plainVeg.length) combo.push(plainVeg[0]);
+        if (avocados.length) combo.push(avocados[0]);
+        else if (bread.length) combo.push(bread[0]);
+        var sides = combo.slice(1).map(function(it) { return it.name; });
+        addDynamicRecipe(result, combo, moment, "Huevos con " + (sides.length ? sides.join(" y ") : "acompañamiento"),
+          "Desayuno salado", sides.length
+            ? "Saltea " + sides.join(" y ") + " si necesita cocción; añade los huevos batidos y cocina hasta que cuajen."
+            : "Prepara los huevos revueltos o en tortilla a fuego medio-bajo hasta que cuajen.");
+      });
+      if (!sweet.length && !eggs.length && bread.length && proteins.length) {
+        addDynamicRecipe(result, [proteins[0], bread[0]], moment, bread[0].name + " con " + proteins[0].name,
+          "Desayuno salado", "Prepara " + proteins[0].name + " según el producto y sírvelo con " + bread[0].name + ".");
+      }
     }
 
-    suggestions.push({
-      id: "dyn_sweet_1",
-      name: "Preparación Dulce de " + s1.name + " con " + s2.name,
-      moment: (momentFilter === "merienda") ? "merienda" : "desayuno",
-      style: "Receta Dinámica Dulce · ⚡ Cocina Inteligente",
-      ingredients: [
-        { key: normalizeIng(s1.name), deduct: 1 },
-        { key: normalizeIng(s2.name), deduct: 1 }
-      ],
-      steps: sweetSteps,
-      isDynamic: true
-    });
-  }
-
-  if (savoryProteins.length >= 1 && (momentFilter === "todos" || momentFilter === "almuerzo" || momentFilter === "cena" || momentFilter === "desayuno")) {
-    var prot = savoryProteins[0];
-    var side = carbItems.length > 0 ? carbItems[0] : (veggieItems.length > 0 ? veggieItems[0] : (savoryProteins.length > 1 ? savoryProteins[1] : null));
-
-    if (side) {
-      var isCarb = carbItems.indexOf(side) !== -1;
-      var savorySteps = isCarb
-        ? ("Cocina " + side.name + " hasta su punto y haz " + prot.name + " a la plancha o salteado en sartén con un toque de aceite y especias; mézclalos en el plato o tupper y añade verduras si tienes a mano.")
-        : ("Cocina " + prot.name + " a la plancha o en sartén y acompáñalo con " + side.name + " preparado al gusto (salteado, en ensalada o al vapor) para un plato equilibrado.");
-
-      suggestions.push({
-        id: "dyn_savory_1",
-        name: prot.name + " con " + side.name,
-        moment: (momentFilter === "cena") ? "cena" : "almuerzo",
-        style: "Receta Dinámica Salada · ⚡ Cocina Inteligente",
-        ingredients: [
-          { key: normalizeIng(prot.name), deduct: 1 },
-          { key: normalizeIng(side.name), deduct: 1 }
-        ],
-        steps: savorySteps,
-        isDynamic: true
-      });
-    } else {
-      suggestions.push({
-        id: "dyn_savory_solo",
-        name: prot.name + " a la Plancha / Salteado",
-        moment: (momentFilter === "cena") ? "cena" : "almuerzo",
-        style: "Receta Exprés · ⚡ Cocina Inteligente",
-        ingredients: [
-          { key: normalizeIng(prot.name), deduct: 1 }
-        ],
-        steps: "Cocina " + prot.name + " en sartén antiadherente o plancha a fuego medio con una pizca de sal y tus especias favoritas hasta que quede bien hecho y jugoso.",
-        isDynamic: true
+    if (moment === "almuerzo" && proteins.length) {
+      proteins.forEach(function(protein, index) {
+        var carb = carbs.length ? carbs[index % carbs.length] : null;
+        var veg = vegetables.length ? vegetables[index % vegetables.length] : null;
+        var combo = [protein];
+        if (carb) combo.push(carb);
+        if (veg) combo.push(veg);
+        var sides = combo.slice(1).map(function(it) { return it.name; });
+        var isEgg = /huevo/i.test(normalizeIng(protein.name));
+        var title = isEgg
+          ? (carb ? carb.name + " salteado con huevo" : "Huevos con " + (veg ? veg.name : "guarnición"))
+          : protein.name + (sides.length ? " con " + sides.join(" y ") : " a la plancha");
+        var steps = isEgg
+          ? "Prepara " + (carb ? carb.name : "la guarnición") + (veg ? " con " + veg.name : "") + "; añade los huevos y cocina hasta que cuajen."
+          : "Cocina " + protein.name + " hasta que esté hecho. Prepara " + (sides.length ? sides.join(" y ") : "la guarnición") + " y sirve junto.";
+        addDynamicRecipe(result, combo, moment, title, "Almuerzo equilibrado", steps);
       });
     }
-  }
 
-  return suggestions;
+    if (moment === "almuerzo" && !proteins.length && carbs.length && vegetables.length) {
+      carbs.forEach(function(carb, index) {
+        var veg = vegetables[index % vegetables.length];
+        addDynamicRecipe(result, [carb, veg], moment, carb.name + " con " + veg.name, "Almuerzo vegetal",
+          "Prepara " + carb.name + " según el producto y acompáñalo con " + veg.name + ".");
+      });
+    }
+
+    if (moment === "merienda") {
+      if (sweet.length) {
+        sweet.forEach(function(main, index) {
+          var side = sweet.length > 1 ? sweet[(index + 1) % sweet.length] : null;
+          if (side && ingredientNamesMatch(main.name, side.name)) side = null;
+          var combo = side ? [main, side] : [main];
+          addDynamicRecipe(result, combo, moment, combo.map(function(it) { return it.name; }).join(" con "),
+            "Merienda sencilla", "Combina " + combo.map(function(it) { return it.name; }).join(" con ") + " y sirve; si requiere preparación, sigue su envase.");
+        });
+      } else if (eggs.length && (avocados.length || plainVeg.length)) {
+        var side = avocados[0] || plainVeg[0];
+        addDynamicRecipe(result, [eggs[0], side], moment, "Bocado de huevo con " + side.name,
+          "Merienda salada", "Cuece o cocina el huevo hasta que esté hecho y sírvelo con " + side.name + ".");
+      }
+    }
+
+    if (moment === "cena" && proteins.length) {
+      proteins.forEach(function(protein, index) {
+        var veg = vegetables.length ? vegetables[index % vegetables.length] : null;
+        var combo = veg ? [protein, veg] : [protein];
+        var isEgg = /huevo/i.test(normalizeIng(protein.name));
+        addDynamicRecipe(result, combo, moment, protein.name + (veg ? " con " + veg.name : " a la plancha"),
+          "Cena sencilla", isEgg
+            ? "Cocina " + (veg ? veg.name : "la guarnición") + " y añade los huevos, removiendo hasta que cuajen."
+            : "Cocina " + protein.name + " hasta que esté hecho y acompáñalo con " + (veg ? veg.name : "una guarnición disponible") + ".");
+      });
+    }
+  });
+  return result;
+}
+
+function getInventoryReorderThreshold(item) {
+  if (!item) return 0;
+  if (item.minQty !== undefined && item.minQty !== null && String(item.minQty).trim() !== "") {
+    var saved = Number(String(item.minQty).replace(",", "."));
+    if (isFinite(saved)) return Math.max(0, saved);
+  }
+  var unit = getInventoryUnit(item);
+  if (unit === "kg") return 0.25;
+  if (unit === "g" || unit === "ml") return 250;
+  if (/huevo/i.test(normalizeIng(item.name))) return 4;
+  return 1;
+}
+
+function sameShoppingIngredientName(a, b) {
+  var aa = normalizeIng(a).split(" ").filter(Boolean).map(canonicalIngWord).sort();
+  var bb = normalizeIng(b).split(" ").filter(Boolean).map(canonicalIngWord).sort();
+  return aa.length > 0 && aa.length === bb.length && aa.join(" ") === bb.join(" ");
+}
+
+function addMissingIngredientsToShopping(names) {
+  if (!Array.isArray(names) || typeof shoppingList === "undefined" || !Array.isArray(shoppingList)) return 0;
+  var added = 0;
+  var stamp = Date.now();
+  names.forEach(function(raw) {
+    var name = String(raw || "").trim();
+    if (!name) return;
+    if (shoppingList.some(function(item) { return item && sameShoppingIngredientName(item.name, name); })) return;
+    shoppingList.unshift({ id: "s_kitchen_" + stamp + "_" + added, name: name, bought: false });
+    added++;
+  });
+  if (added > 0) {
+    if (typeof saveShoppingList === "function") saveShoppingList();
+    if (typeof renderShoppingList === "function") renderShoppingList();
+  }
+  return added;
+}
+
+function syncLowStockInventoryToShopping() {
+  if (typeof inventoryData === "undefined" || !Array.isArray(inventoryData)) return 0;
+  var low = inventoryData.filter(function(item) {
+    var threshold = getInventoryReorderThreshold(item);
+    return item && item.name && threshold > 0 && getInventoryQty(item) <= threshold;
+  }).map(function(item) { return item.name; });
+  return addMissingIngredientsToShopping(low);
 }
 
 function onKitchenMomentChange(val) {
@@ -457,11 +628,12 @@ function toggleRecipeIngredientPicker(recipeId) {
 
 function toggleExtraIngredientOnRecipe(recipeId, invItemName) {
   var currentExtras = getRecipeExtras(recipeId).slice();
-  var normName = normalizeIng(invItemName);
+  var matchedItem = findMatchingInventoryItem(invItemName);
+  var itemName = matchedItem ? matchedItem.name : String(invItemName || "").trim();
   var foundIdx = -1;
 
   for (var i = 0; i < currentExtras.length; i++) {
-    if (normalizeIng(currentExtras[i].key) === normName) {
+    if (ingredientNamesMatch(currentExtras[i].key, itemName)) {
       foundIdx = i;
       break;
     }
@@ -469,12 +641,8 @@ function toggleExtraIngredientOnRecipe(recipeId, invItemName) {
 
   if (foundIdx !== -1) {
     currentExtras.splice(foundIdx, 1);
-  } else {
-    currentExtras.push({
-      key: normName,
-      label: invItemName,
-      deduct: 1
-    });
+  } else if (matchedItem) {
+    currentExtras.push(makeInventoryRecipeIngredient(matchedItem));
   }
 
   recipeExtraIngredients[recipeId] = currentExtras;
@@ -486,46 +654,65 @@ function cookRecipeAndDiscount(recipeId) {
   var recipe = findRecipeById(recipeId);
   if (!recipe || typeof inventoryData === "undefined") return;
 
-  var allIngs = getAllRecipeIngredients(recipe);
+  var allIngredients = getAllRecipeIngredients(recipe);
   var discounted = [];
+  var lowStockNames = [];
 
-  for (var i = 0; i < allIngs.length; i++) {
-    var req = allIngs[i];
-    var matched = findMatchingInventoryItem(req.key);
-    if (matched) {
-      var currentQty = parseFloat(matched.qty) || 0;
-      var amountToTake = (matched.unit === "g" || matched.unit === "ml")
-        ? Math.min(currentQty, req.deduct >= 10 ? req.deduct : 50)
-        : Math.min(currentQty, req.deduct < 10 ? req.deduct : 1);
+  for (var i = 0; i < allIngredients.length; i++) {
+    var requirement = allIngredients[i];
+    var remainingNeed = requirement.deduct;
+    var matches = getMatchingInventoryItems(requirement.key);
 
-      var remaining = Math.round((currentQty - amountToTake) * 100) / 100;
-      discounted.push(matched.name + " (-" + amountToTake + (matched.unit ? " " + matched.unit : "") + ")");
+    for (var j = 0; j < matches.length && remainingNeed > 0.000001; j++) {
+      var item = matches[j];
+      var inventoryUnit = getInventoryUnit(item);
+      var availableForRecipe = convertQuantity(getInventoryQty(item), inventoryUnit, requirement.unit, requirement.key);
+      if (availableForRecipe === null) availableForRecipe = getInventoryQty(item);
+      if (availableForRecipe <= 0) continue;
 
-      if (remaining <= 0) {
-        var idx = inventoryData.indexOf(matched);
-        if (idx !== -1) inventoryData.splice(idx, 1);
+      var takenForRecipe = Math.min(availableForRecipe, remainingNeed);
+      var takenFromInventory = convertQuantity(takenForRecipe, requirement.unit, inventoryUnit, requirement.key);
+      if (takenFromInventory === null) takenFromInventory = takenForRecipe;
+      takenFromInventory = Math.min(getInventoryQty(item), takenFromInventory);
+
+      var remainingQty = Math.round((getInventoryQty(item) - takenFromInventory) * 1000) / 1000;
+      remainingNeed -= takenForRecipe;
+      discounted.push(item.name + " (-" + takenFromInventory + (item.unit ? " " + item.unit : "") + ")");
+
+      if (remainingQty <= 0) {
+        lowStockNames.push(item.name);
+        var itemIndex = inventoryData.indexOf(item);
+        if (itemIndex !== -1) inventoryData.splice(itemIndex, 1);
       } else {
-        matched.qty = remaining;
+        item.qty = remainingQty;
+        if (getInventoryReorderThreshold(item) > 0 && remainingQty <= getInventoryReorderThreshold(item)) {
+          lowStockNames.push(item.name);
+        }
       }
     }
   }
 
-  /* Limpia los extras añadidos de esa preparación tras cocinar y descontar */
   if (recipeExtraIngredients[recipeId]) {
     delete recipeExtraIngredients[recipeId];
     saveKitchenExtras();
   }
-  if (activeIngredientPickerRecipeId === recipeId) {
-    activeIngredientPickerRecipeId = null;
-  }
+  if (activeIngredientPickerRecipeId === recipeId) activeIngredientPickerRecipeId = null;
 
+  var restockAdded = addMissingIngredientsToShopping(lowStockNames);
   if (typeof saveInventory === "function") saveInventory();
+  syncLowStockInventoryToShopping();
 
-  var msg = discounted.length > 0
+  var message = discounted.length > 0
     ? ("🍽️ '" + recipe.name + "' registrada. Descontado de inventario:\n• " + discounted.join("\n• "))
     : ("🍽️ '" + recipe.name + "' registrada.");
+  if (restockAdded > 0) {
+    message += "\n\n🛒 Stock bajo añadido a la Lista de la Compra: " +
+      lowStockNames.filter(function(name, index) {
+        return lowStockNames.indexOf(name) === index;
+      }).join(", ") + ".";
+  }
 
-  alert(msg);
+  alert(message);
   renderKitchenModule(document.getElementById('seccion-dinamica'));
 }
 
@@ -575,7 +762,7 @@ function renderIngredientPickerBox(recipeId) {
   return '' +
     '<div style="margin-top:0.65rem; padding:0.7rem; background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:8px;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">' +
-        '<span style="font-size:0.75rem; font-weight:700; color:var(--accent);">Selecciona ingredientes de tu Inventario para sumar y descontar:</span>' +
+        '<span style="font-size:0.75rem; font-weight:700; color:var(--accent);">Puedes sumar cualquier producto disponible del Inventario para esta receta:</span>' +
         '<button type="button" class="inv-btn-mini" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(recipeId) + '\')">✕</button>' +
       '</div>' +
       chipsHtml +
@@ -586,7 +773,8 @@ function renderKitchenModule(container) {
   var host = container || document.getElementById('seccion-dinamica');
   if (!host) return;
 
-  var baseFiltered = KITCHEN_RECIPES_DB.filter(function(rec) {
+  syncLowStockInventoryToShopping();
+    var baseFiltered = KITCHEN_RECIPES_DB.filter(function(rec) {
     if (currentKitchenMoment === "todos") return true;
     return rec.moment === currentKitchenMoment;
   });
@@ -606,7 +794,7 @@ function renderKitchenModule(container) {
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap;">' +
         '<div>' +
           '<h3 style="font-size:1rem; color:var(--accent); margin:0;">⚡ Cocina Inteligente</h3>' +
-          '<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Variedad por momento del día, recetas con tu inventario, extras y % real disponible.</p>' +
+          '<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Recetas según la comida y los productos que tienes. Puedes sumar otros ingredientes del inventario y se descuentan al cocinar.</p>' +
         '</div>' +
         '<div style="display:flex; flex-direction:column; gap:0.2rem; min-width:145px;">' +
           '<label for="kitchen-moment-select" style="font-size:0.7rem; color:var(--text-muted); font-weight:700;">Momento del día</label>' +
@@ -669,3 +857,6 @@ window.toggleRecipeIngredientPicker = toggleRecipeIngredientPicker;
 window.toggleExtraIngredientOnRecipe = toggleExtraIngredientOnRecipe;
 window.cookRecipeAndDiscount = cookRecipeAndDiscount;
 window.sendRecipeMissingToCompra = sendRecipeMissingToCompra;
+window.addMissingIngredientsToShopping = addMissingIngredientsToShopping;
+window.syncLowStockInventoryToShopping = syncLowStockInventoryToShopping;
+window.getInventoryReorderThreshold = getInventoryReorderThreshold;
