@@ -1801,15 +1801,13 @@ function renderNutritionAndMealsSection() {
   var tot = computeNutritionTotals(dayRec);
   var profileLabel = (currentUser === "clara") ? "Clara" : "Genesys";
 
-  var maintenanceKcal = Math.round(tot.baseMaint);
-  var diffVsMaintenance = tot.totalKcal - maintenanceKcal;
-  var maintenanceStatusHtml = "";
-  if (diffVsMaintenance > 0) {
-    maintenanceStatusHtml = "<span style=\"color:#f87171; font-weight:700;\">Has superado el mantenimiento en +" + diffVsMaintenance + " kcal</span>.";
-  } else if (diffVsMaintenance < 0) {
-    maintenanceStatusHtml = "<span style=\"color:#34d399; font-weight:700;\">Te quedan " + Math.abs(diffVsMaintenance) + " kcal</span> hasta el mantenimiento estimado.";
+  var targetStatusHtml = "";
+  if (tot.diffVsTarget > 0) {
+    targetStatusHtml = "<span style=\"color:#f87171; font-weight:700;\">Te has pasado en +" + tot.diffVsTarget + " kcal</span> sobre tu objetivo de " + tot.modeObj.label.toLowerCase() + ".";
+  } else if (tot.diffVsTarget < 0) {
+    targetStatusHtml = "<span style=\"color:#34d399; font-weight:700;\">Te quedan " + Math.abs(tot.diffVsTarget) + " kcal</span> de margen para tu objetivo de " + tot.modeObj.label.toLowerCase() + ".";
   } else {
-    maintenanceStatusHtml = "<span style=\"color:#fbbf24; font-weight:700;\">Justo en el mantenimiento estimado.</span>";
+    targetStatusHtml = "<span style=\"color:#fbbf24; font-weight:700;\">Justo en el objetivo</span> de " + tot.modeObj.label.toLowerCase() + ".";
   }
 
   var watchStatusHtml = "";
@@ -1968,9 +1966,9 @@ function renderNutritionAndMealsSection() {
 
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.6rem; margin-bottom:0.7rem;\">" +
         "<div style=\"padding:0.6rem; border-radius:8px; background:rgba(0,0,0,0.3); border:1px solid var(--border); min-width:0;\">" +
-          "<div style=\"font-size:0.72rem; color:var(--text-muted);\">Consumidas hoy / Mantenimiento estimado</div>" +
-          "<div style=\"font-size:1.15rem; font-weight:800; color:#fef08a; margin-top:0.15rem;\">" + tot.totalKcal + " / " + maintenanceKcal + " kcal</div>" +
-          "<div style=\"font-size:0.74rem; margin-top:0.25rem;\">" + maintenanceStatusHtml + "</div>" +
+          "<div style=\"font-size:0.72rem; color:var(--text-muted);\">Consumidas hoy / Objetivo (" + escapeAttr(tot.modeObj.label) + ")</div>" +
+          "<div style=\"font-size:1.15rem; font-weight:800; color:#fef08a; margin-top:0.15rem;\">" + tot.totalKcal + " / " + tot.targetKcal + " kcal</div>" +
+          "<div style=\"font-size:0.74rem; margin-top:0.25rem;\">" + targetStatusHtml + "</div>" +
         "</div>" +
         "<div style=\"padding:0.6rem; border-radius:8px; background:rgba(0,0,0,0.3); border:1px solid var(--border); min-width:0;\">" +
           "<div style=\"font-size:0.72rem; color:var(--text-muted);\">Cruce con calorías del reloj</div>" +
