@@ -2370,7 +2370,7 @@ function getClaraLocationPool() {
 }
 
 function getClaraGeneratedExercisesForSelectedGroups() {
-  var groupsToUse = (claraSelectedGroups && claraSelectedGroups.length > 0) ? claraSelectedGroups : ["espalda"];
+  var groupsToUse = Array.isArray(claraSelectedGroups) ? claraSelectedGroups : [];
   var forHome = (currentWorkoutLocation === "casa");
   var combined = [];
   for (var i = 0; i < groupsToUse.length; i++) {
@@ -2389,7 +2389,7 @@ function generateClaraDynamicRoutine() {
 function toggleClaraGroupSelection(groupKey) {
   var idx = claraSelectedGroups.indexOf(groupKey);
   if (idx !== -1) {
-    if (claraSelectedGroups.length > 1) claraSelectedGroups.splice(idx, 1);
+    claraSelectedGroups.splice(idx, 1);
   } else {
     claraSelectedGroups.push(groupKey);
   }
@@ -2748,7 +2748,7 @@ function renderClaraWorkoutModule(container) {
   }
 
   html += '</div>' +
-          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateClaraDynamicRoutine()">⚡ Variación / Cambiar ejercicios</button>' +
+          '<button class="btn-submit" style="width:100%; margin-top:0.75rem; font-size:0.82rem;" onclick="generateClaraDynamicRoutine()" ' + (claraSelectedGroups.length ? '' : 'disabled') + '>⚡ Variación / Cambiar ejercicios</button>' +
         '</div>' +
 
     '<div class="rewards-card">' +
@@ -2777,6 +2777,11 @@ function renderClaraWorkoutModule(container) {
 
   var generatedExercises = getClaraGeneratedExercisesForSelectedGroups();
   var locBadge = (currentWorkoutLocation === "casa") ? "En Casa" : "Gimnasio";
+  if (!generatedExercises.length) {
+    html += '<div class="card" style="margin-top:0.75rem;text-align:center;">Selecciona al menos un grupo muscular para ver la rutina de Clara.</div>';
+    container.innerHTML = html;
+    return;
+  }
   html += '<div style="margin-bottom:0.5rem; font-weight:700; font-size:0.9rem;">Rutina ' + locBadge + ' (' + generatedExercises.length + ' ejercicios)</div>';
 
   for (var j = 0; j < generatedExercises.length; j++) {
