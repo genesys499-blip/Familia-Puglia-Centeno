@@ -422,9 +422,9 @@
     </button>
   </nav>
 
-  <script src="cocina/cocina.js"></script>
+  <script src="cocina/cocina.js?v=20261217-kitchen1"></script>
   <script src="economia/economia.js"></script>
-  <script src="inventario/inventario.js"></script>
+  <script src="inventario/inventario.js?v=20261217-inventory1"></script>
   <script src="limpieza/limpieza.js"></script>
   <script src="turnos/turnos.js?v=7cde752b"></script>
   <script src="entrenamiento/entrenamiento.js?v=bf35876a"></script>
@@ -678,18 +678,50 @@
       return sum;
     }
 
+    var inventoryNeedsMigration = false;
+
+    function inferLegacyInventoryUnit(name) {
+      var normalized = String(name || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      if (/arroz|verdura|vegetal|pasta|avena|legumbre|harina|azucar|fruto seco/.test(normalized)) return "kg";
+      if (/leche|bebida|caldo|zumo|jugo/.test(normalized)) return "l";
+      return "ud";
+    }
+
+    function defaultInventoryMinimum(unit, name) {
+      var normalizedUnit = String(unit || "ud").toLowerCase();
+      if (normalizedUnit === "kg") return 0.25;
+      if (normalizedUnit === "g" || normalizedUnit === "ml") return 250;
+      return /huevo/i.test(String(name || "")) ? 4 : 1;
+    }
+
+    function normalizeLoadedInventoryItem(item) {
+      if (!item || typeof item !== "object") return item;
+      if (!item.unit) {
+        item.unit = inferLegacyInventoryUnit(item.name);
+        inventoryNeedsMigration = true;
+      }
+      if (item.minQty === undefined || item.minQty === null || String(item.minQty).trim() === "") {
+        item.minQty = defaultInventoryMinimum(item.unit, item.name);
+        inventoryNeedsMigration = true;
+      }
+      return item;
+    }
+
     function loadInventory() {
       try {
         var raw = localStorage.getItem(STORAGE_KEY_INVENTORY);
-        if (raw) return JSON.parse(raw);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed.map(normalizeLoadedInventoryItem);
+        }
       } catch(e) {}
       return [
-        { id: "inv1", name: "Pechuga de Pollo", qty: 2, zone: "Nevera 🧊" },
-        { id: "inv2", name: "Huevos", qty: 12, zone: "Nevera 🧊" },
-        { id: "inv3", name: "Arroz Integral", qty: 1, zone: "Despensa 🥫" },
-        { id: "inv4", name: "Salmonete Fresco", qty: 2, zone: "Nevera 🧊" },
-        { id: "inv5", name: "Aguacates", qty: 3, zone: "Despensa 🥫" },
-        { id: "inv6", name: "Verduras variadas", qty: 1, zone: "Nevera 🧊" }
+        { id: "inv1", name: "Pechuga de Pollo", qty: 2, unit: "ud", minQty: 1, zone: "Nevera 🧊" },
+        { id: "inv2", name: "Huevos", qty: 12, unit: "ud", minQty: 4, zone: "Nevera 🧊" },
+        { id: "inv3", name: "Arroz Integral", qty: 1, unit: "kg", minQty: 0.25, zone: "Despensa 🥫" },
+        { id: "inv4", name: "Salmonete Fresco", qty: 2, unit: "ud", minQty: 1, zone: "Nevera 🧊" },
+        { id: "inv5", name: "Aguacates", qty: 3, unit: "ud", minQty: 1, zone: "Despensa 🥫" },
+        { id: "inv6", name: "Verduras variadas", qty: 1, unit: "kg", minQty: 0.25, zone: "Nevera 🧊" }
       ];
     }
     var inventoryData = loadInventory();
@@ -697,6 +729,7 @@
     function saveInventory() {
       try { localStorage.setItem(STORAGE_KEY_INVENTORY, JSON.stringify(inventoryData)); } catch(e) {}
     }
+    if (inventoryNeedsMigration) saveInventory();
 
     function loadShoppingList() {
       try {
