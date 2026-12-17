@@ -1801,7 +1801,8 @@ function renderNutritionAndMealsSection() {
   var tot = computeNutritionTotals(dayRec);
   var profileLabel = (currentUser === "clara") ? "Clara" : "Genesys";
 
-  var diffVsMaintenance = Math.round(tot.totalKcal - tot.baseMaint);
+  var maintenanceKcal = Math.round(tot.baseMaint);
+  var diffVsMaintenance = tot.totalKcal - maintenanceKcal;
   var maintenanceStatusHtml = "";
   if (diffVsMaintenance > 0) {
     maintenanceStatusHtml = "<span style=\"color:#f87171; font-weight:700;\">Has superado el mantenimiento en +" + diffVsMaintenance + " kcal</span>.";
@@ -1968,7 +1969,7 @@ function renderNutritionAndMealsSection() {
       "<div style=\"display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:0.6rem; margin-bottom:0.7rem;\">" +
         "<div style=\"padding:0.6rem; border-radius:8px; background:rgba(0,0,0,0.3); border:1px solid var(--border); min-width:0;\">" +
           "<div style=\"font-size:0.72rem; color:var(--text-muted);\">Consumidas hoy / Mantenimiento estimado</div>" +
-          "<div style=\"font-size:1.15rem; font-weight:800; color:#fef08a; margin-top:0.15rem;\">" + tot.totalKcal + " / " + Math.round(tot.baseMaint) + " kcal</div>" +
+          "<div style=\"font-size:1.15rem; font-weight:800; color:#fef08a; margin-top:0.15rem;\">" + tot.totalKcal + " / " + maintenanceKcal + " kcal</div>" +
           "<div style=\"font-size:0.74rem; margin-top:0.25rem;\">" + maintenanceStatusHtml + "</div>" +
         "</div>" +
         "<div style=\"padding:0.6rem; border-radius:8px; background:rgba(0,0,0,0.3); border:1px solid var(--border); min-width:0;\">" +
