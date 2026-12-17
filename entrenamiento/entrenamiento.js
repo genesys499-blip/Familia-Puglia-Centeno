@@ -821,71 +821,110 @@ var FPC_EXERCISE_FIGURE_COUNTER = 0;
 
 function playWorkoutVideoInline(button) {
   if (!button || !button.parentNode) return;
-  var videoId = button.getAttribute("data-video-id") || "";
-  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
+  var kind = button.getAttribute("data-video-kind") || "";
+  var value = button.getAttribute("data-video-value") || "";
+  var title = button.getAttribute("data-video-title") || "Ejercicio";
+  var slot = button.parentNode;
+  var player;
 
-  var videoTitle = button.getAttribute("data-video-title") || "Ejercicio";
-  var player = document.createElement("iframe");
-  player.src = "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1&playsinline=1&rel=0";
-  player.title = "Demostración: " + videoTitle;
-  player.loading = "eager";
-  player.referrerPolicy = "strict-origin-when-cross-origin";
-  player.allow = "autoplay; encrypted-media; gyroscope; picture-in-picture; web-share";
-  player.allowFullscreen = true;
-  player.style.cssText = "display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;";
-  button.parentNode.replaceChild(player, button);
+  if (kind === "youtube") {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(value)) return;
+    player = document.createElement("iframe");
+    player.src = "https://www.youtube-nocookie.com/embed/" + value + "?autoplay=1&playsinline=1&rel=0";
+    player.title = "Demostración: " + title;
+    player.loading = "eager";
+    player.referrerPolicy = "strict-origin-when-cross-origin";
+    player.allow = "autoplay; encrypted-media; gyroscope; picture-in-picture; web-share";
+    player.allowFullscreen = true;
+    player.style.cssText = "display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;background:#0f172a;";
+  } else if (kind === "mp4") {
+    if (!/^[a-z0-9-]+$/.test(value) || !WORKOUT_VIDEO_LIBRARY[value]) return;
+    player = document.createElement("video");
+    player.src = "https://cdn.jsdelivr.net/gh/namnq/workout-free-videos@723c84faac2cb6e09c3d3efda4e2b64753c3bd29/media/video/" + value + ".mp4";
+    player.title = "Demostración: " + title;
+    player.controls = true;
+    player.playsInline = true;
+    player.setAttribute("playsinline", "");
+    player.setAttribute("webkit-playsinline", "");
+    player.preload = "none";
+    player.autoplay = true;
+    player.style.cssText = "display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#0f172a;border-radius:10px;";
+    player.addEventListener("error", function () {
+      var retry = button.cloneNode(true);
+      retry.querySelectorAll("img").forEach(function (image) { image.remove(); });
+      retry.innerHTML = '<span aria-hidden="true" style="font-size:1.55rem;line-height:1;color:#fb7185;pointer-events:none;">↻</span><strong style="font-size:.77rem;pointer-events:none;">Reintentar demostración</strong><small style="font-size:.64rem;line-height:1.25;color:#cbd5e1;pointer-events:none;">Comprueba tu conexión</small>';
+      retry.onclick = function () { playWorkoutVideoInline(retry); };
+      if (retry.parentNode !== slot) slot.replaceChild(retry, player);
+    }, { once: true });
+  } else {
+    return;
+  }
+
+  slot.replaceChild(player, button);
+  if (kind === "mp4") {
+    var playPromise = player.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(function () { player.controls = true; });
+    }
+  }
+}
+
+var WORKOUT_VIDEO_LIBRARY = {"dumbbell-bench-press":"Press de banca con mancuernas","incline-bench-press":"Press de banca inclinado","exercise-ball-dumbbell-bench-press":"Press con mancuernas sobre fitball","chest-dip":"Fondos para pecho","barbell-bench-press":"Press de banca con barra","push-up":"Flexiones","pec-dec":"Aperturas en máquina Pec Deck","military-press":"Press militar","dumbbell-lateral-raise":"Elevaciones laterales con mancuernas","bent-over-low-pulley-rear-delt-fly":"Pájaros en polea","seated-arnold-press":"Press Arnold sentado","cable-face-pull":"Face Pull en polea","dumbbell-front-raise":"Elevación frontal con mancuernas","machine-reverse-fly":"Pájaros en máquina","bent-over-dumbbell-reverse-fly":"Pájaros inclinados con mancuernas","dumbbell-reverse-fly-on-incline-bench":"Pájaros en banco inclinado con mancuernas","cable-external-rotation":"Rotación externa en polea","cable-internal-rotation":"Rotación interna en polea","bench-supported-dumbbell-external-rotation":"Rotación externa con mancuerna apoyado en banco","close-grip-bench-press":"Press de banca con agarre cerrado","ez-bar-skullcrusher":"Rompecráneos con barra Z","weighted-tricep-dips":"Fondos de tríceps con lastre","cable-tricep-extension-with-v-bar":"Extensión de tríceps en polea con barra en V","two-arm-dumbbell-extension":"Extensión de tríceps sobre la cabeza con mancuerna","tricep-bench-dip":"Fondos en banco","standing-barbell-curl":"Curl de bíceps con barra de pie","incline-dumbbell-curl":"Curl con mancuernas en banco inclinado","dumbbell-hammer-preacher-curl":"Curl martillo en banco predicador","standing-hammer-curl":"Curl martillo de pie","ez-bar-preacher-curl":"Curl predicador con barra Z","cable-curl":"Curl de bíceps en polea baja","seated-barbell-wrist-curl":"Curl de muñeca sentado","reverse-grip-barbell-curl":"Curl inverso con barra Z","plate-pinch-carry":"Paseo del granjero con discos","farmers-walk":"Paseo del granjero con mancuernas","reverse-barbell-wrist-curl":"Curl de muñeca inverso con barra","dumbbell-wrist-curl":"Curl de muñeca sentado con mancuernas","barbell-shrug":"Encogimientos con barra","dumbbell-shrug":"Encogimientos con mancuernas","barbell-upright-row":"Remo al mentón con barra","cable-shrug":"Encogimientos en polea","machine-shrug":"Encogimientos en máquina","behind-the-back-barbell-shrug":"Encogimientos con barra tras la espalda","seated-cable-row":"Remo sentado en polea","machine-t-bar-row":"Remo en T con apoyo de pecho","bent-over-row":"Remo con barra inclinado","chest-supported-dumbbell-row":"Remo con mancuernas con apoyo en pecho","high-inverted-row":"Remo invertido","pendlay-row":"Remo Pendlay","bent-over-dumbbell-row":"Remo inclinado con mancuernas","machine-row":"Remo sentado en máquina","seated-high-cable-row":"Remo alto sentado en polea","lat-pull-down":"Jalón al pecho","wide-grip-pull-up":"Dominadas con agarre ancho","straight-arm-lat-pull-down":"Jalón con brazos rectos","chin-up":"Dominadas supinas","v-bar-pull-down":"Jalón al pecho con agarre en V","reverse-grip-lat-pull-down":"Jalón al pecho con agarre supino","superman":"Superman","smith-machine-deadlift":"Peso muerto en máquina Smith","90-90-hip-crossover":"Rotación de cadera 90/90 en el suelo","rollover-into-v-sits":"Rodada hacia sentado en V","sit-up":"Abdominales","lying-floor-leg-raise":"Elevación de piernas tumbado","weighted-crunch":"Crunch con disco","cable-crunch":"Crunch de rodillas en polea","abdominal-barbell-rollouts":"Rueda abdominal con barra","dead-bug":"Bicho muerto (Dead Bug)","tall-kneeling-cable-lift":"Elevación en polea de rodillas","tall-kneeling-cable-chop":"Leñador en polea de rodillas","split-stance-cable-lift":"Elevación en polea en posición dividida","side-plank-with-hip-dip":"Plancha lateral con descenso de cadera","dumbbell-side-bends":"Flexión lateral con mancuerna","low-wood-chop":"Leñador en polea baja","barbell-hip-thrust":"Hip thrust con barra","hyperextension":"Extensión de espalda","good-mornings":"Buenos días con barra","bodyweight-glute-bridge":"Puente de glúteos","curtsy-lunge":"Zancada cruzada","glute-kick-back":"Patada de glúteo en cuadrupedia","barbell-back-squat":"Sentadilla trasera con barra","leg-press":"Prensa de piernas","machine-hack-squat":"Sentadilla hack","exercise-ball-wall-squat":"Sentadilla en pared con fitball","front-squat":"Sentadilla frontal con barra","leg-extension":"Extensión de cuádriceps","dumbbell-goblet-squat":"Sentadilla goblet con mancuerna","stiff-leg-deadlift":"Peso muerto con piernas rígidas","seated-leg-curl":"Curl femoral sentado","exercise-ball-leg-curl":"Curl femoral con fitball","nordic-hamstring-curl":"Curl nórdico de isquios","deadlifts":"Peso muerto con barra","leg-curl":"Curl femoral tumbado","glute-ham-raise":"Elevación glúteo-femoral (GHR)","hip-adduction-machine":"Máquina de aductores","alternating-lateral-lunge-with-overhead-reach":"Zancada lateral con alcance sobre la cabeza","deep-squat-prying":"Sentadilla profunda con apertura de rodillas","cable-hip-adduction":"Aducción de cadera en polea","rocking-frog-stretch":"Estiramiento de rana con balanceo","adductor-foam-rolling":"Rodillo de espuma para aductores","cable-hip-abduction":"Abducción de cadera en polea","hip-abduction-machine":"Máquina de abducción de cadera","standing-machine-calf-raise":"Elevación de talones de pie","seated-calf-raise":"Elevación de talones sentado","45-degree-leg-press-calf-raise":"Elevación de talones en prensa","bodyweight-standing-calf-raise":"Elevación de talones de pie sin peso","seated-dumbbell-calf-raise":"Elevación de talones sentado con mancuernas","donkey-calf-raise":"Elevación de talones tipo burro","45-degree-toe-raise":"Elevación de puntas a 45 grados","knee-break-ankle-mobilization":"Movilización de tobillo en media rodilla","foam-rolling-anterior-calf":"Rodillo de espuma para tibial anterior","cradle-walk":"Cradle walk","fire-hydrant-circles":"Círculos de cadera en cuadrupedia","kneeling-posterior-hip-capsule-mobilization":"Movilización de la cápsula de cadera de rodillas","cradle-walk-to-forward-lunge":"Caminata cuna con zancada frontal","foam-rolling-hip-flexor":"Rodillo de espuma para flexores de cadera","hip-flexor-lacrosse-ball":"Liberación de flexor de cadera con pelota","it-band-foam-rolling":"Rodillo de espuma para la banda iliotibial","neck-tiger-tail":"Liberación del cuello","palmar-fascia-lacrosse-ball":"Liberación de la palma de la mano","plantar-fascia-lacrosse-ball":"Liberación de la fascia plantar","bench-t-spine-mobilization":"Movilización torácica en banco","quadruped-extension-rotation":"Rotación torácica en cuadrupedia","foam-rolling-thoracic-spine":"Rodillo de espuma para columna torácica","concept-2-rowing-machine":"Máquina de remo","bodyweight-jump-squat":"Sentadilla con salto","barbell-thruster":"Thruster con barra"};
+var WORKOUT_VIDEO_MATCHERS = [["arrancada|snatch","youtube","gY7awqQmWlg","Arrancada con mancuerna"],["clean and press|clean press|cargada y empuje","youtube","sZ4XMWn8bAU","Cargada y empuje"],["wall ball","youtube","T27uwCvzwJg","Lanzamiento de balón a pared"],["burpee","youtube","SxDmxON_pZk","Burpee con demostración técnica"],["bear crawl|gateo del oso","youtube","U6ZPKhKP8GY","Bear Crawl"],["crab walk|caminata del cangrejo","youtube","VTzvPeBCzuw","Crab Walk"],["mountain climber|escalador","youtube","hq_0YlyfqGM","Mountain Climbers"],["step ups?|subidas rapidas a escalon|subidas.*escalon","youtube","lzEmooZu7ZM","Step-up"],["step skaters?|patinadores","youtube","I0jSdoSEj-Y","Step Skaters"],["shadow boxing|boxeo de sombra","youtube","bC6WaL-VfQ0","Shadow Boxing"],["band punches?|golpes de velocidad con banda","youtube","C_uk9N4EvKE","Golpes con banda elástica"],["ski erg|skierg|simulacion de skierg","youtube","tJU6VGbGEaI","Técnica de SkiErg"],["remo rapido con banda","mp4","seated-cable-row",""],["wall drive|empuje de trineo simulado|empuje isometrico contra pared","youtube","Sad0SRuPsWA","Wall Drive contra pared"],["step jacks?|jumping jacks?","youtube","tAxsjfzsfWc","Step Jacks sin impacto"],["high knee|rodillas altas","youtube","Ih-JqDrOXBQ","High Knee March"],["plank pull through|arrastre.*plancha","youtube","aFrXv1bdioY","Plank Pull-Through"],["transicion tactica|levantarse del suelo","youtube","SxDmxON_pZk","Transición del suelo a pie"],["farmer|granjer|suitcase carry|paseo.*unilateral|transporte frontal|transporte de abrazo|arrastre de carga|arrastre de toalla","mp4","farmers-walk",""],["deslizamientos? en pared|deslizamientos? de pared","youtube","CC0Lbl5MRkI","Deslizamiento de brazos en pared"],["retraccion|protraccion escapular","mp4","machine-reverse-fly",""],["suitcase hold|paseo de maleta","mp4","farmers-walk",""],["bear hug carry|transporte de abrazo","mp4","farmers-walk",""],["thrusters?","mp4","barbell-thruster",""],["traccion descendente con banda","mp4","lat-pull-down",""],["transicion controlada del suelo a pie","youtube","SxDmxON_pZk","Transición del suelo a pie"],["face pulls?|face pull|jalon.*cara|tiron.*cara","youtube","7Ks6tmEuKNo","Face Pull con banda elástica"],["wall slides?|deslizamientos? de (?:los )?antebrazos? en pared|deslizamientos? de pared","youtube","CC0Lbl5MRkI","Deslizamiento de brazos en pared"],["rotacion externa","mp4","cable-external-rotation",""],["rotacion interna","mp4","cable-internal-rotation",""],["press arnold","mp4","seated-arnold-press",""],["press cubano|w press","mp4","cable-external-rotation",""],["elevacion.*lateral|elevaciones laterales|scaption|elevacion en v|circulos? de brazos|sostenimiento isometrico lateral","mp4","dumbbell-lateral-raise",""],["elevacion.*frontal","mp4","dumbbell-front-raise",""],["pajaros|reverse fly|band pull apart|elevacion posterior|elevaciones en [yw]","mp4","bent-over-dumbbell-reverse-fly",""],["press landmine|press de hombros|press militar|press unilateral.*hombro|press de hombros con banda|pike push","mp4","military-press",""],["remo al menton|remo alto|upright row","mp4","barbell-upright-row",""],["pulldown.*brazos rectos|brazos rectos.*pulldown|pull over|pullover","mp4","straight-arm-lat-pull-down",""],["dominadas|pull up|scapular pull","mp4","wide-grip-pull-up",""],["jalon|lat pulldown|pull down","mp4","lat-pull-down",""],["encogimientos?|shrugs?","mp4","dumbbell-shrug",""],["remo seal|seal row|remo.*pecho apoyado|remo al pecho apoyada","youtube","Sm8O4hjJr9M","Seal Row con mancuernas"],["remo a un brazo|remo unilateral|remo unilateral apoyado","youtube","fZYGcNtMWSc","Remo unilateral con mancuerna y apoyo"],["remo invertido|remo australiano|toalla enganchada","mp4","high-inverted-row",""],["remo pendlay","mp4","pendlay-row",""],["remo sentado en maquina","mp4","machine-row",""],["remo sentado|remo en polea baja|remo con banda|remo.*silla","mp4","seated-cable-row",""],["remo","mp4","bent-over-dumbbell-row",""],["curl de biceps","mp4","standing-barbell-curl",""],["aperturas?|cruce de poleas|pec deck|peck deck|crossover|svend","mp4","pec-dec",""],["fondos entre sillas|fondos en maquina|dip machine|fondos","mp4","chest-dip",""],["press frances|extension de triceps","mp4","two-arm-dumbbell-extension",""],["flexiones|push ups?|scapular push","mp4","push-up",""],["press inclinado","mp4","incline-bench-press",""],["press declinado","mp4","barbell-bench-press",""],["floor press|press de pecho en el suelo","mp4","dumbbell-bench-press",""],["press de pecho|press.*maquina convergente|press svend","mp4","dumbbell-bench-press",""],["dead bug|bicho muerto","mp4","dead-bug",""],["bird dog|perro de caza","youtube","ZdAHe9_HeEw","Bird-Dog"],["pallof","youtube","LA6Uc5yIV1c","Press Pallof con banda"],["mcgill|curl up de mcgill","youtube","e0xkSRE8_Cw","Curl-up de McGill"],["respiracion diafragmatica|activacion de transverso|vacio abdominal|stomach vacuum","youtube","UB3tSaiEbNY","Respiración y control abdominal"],["clamshell","youtube","Rh1DAGZTkBc","Clamshell"],["bear hold","youtube","U6ZPKhKP8GY","Bear Hold"],["thread the needle|rotacion toracica|rotacion en cuadrupedia","mp4","quadruped-extension-rotation",""],["plancha lateral|side plank|plancha.*abduccion|plancha.*estrella","mp4","side-plank-with-hip-dip",""],["puente de gluteo|glute bridge|frog pumps?","mp4","bodyweight-glute-bridge",""],["crunch|sit up|curl up","mp4","weighted-crunch",""],["elevacion.*piernas|leg raise","mp4","lying-floor-leg-raise",""],["plancha|body saw|bear hold|cuadrupedia.*rodillas","youtube","mH5Sfb_KTGg","Plancha frontal"],["anti.?rotacion|chop|rotacion.*core","mp4","tall-kneeling-cable-chop",""],["wall sit.*talon|elevacion.*talones","mp4","bodyweight-standing-calf-raise",""],["wall sit|sentadilla isometrica.*pared","mp4","exercise-ball-wall-squat",""],["abduccion de cadera|monster walk|caminata lateral con banda","mp4","hip-abduction-machine",""],["aduccion de cadera|aductor","mp4","cable-hip-adduction",""],["patada de gluteo|kickback","mp4","glute-kick-back",""],["puente de rana","mp4","bodyweight-glute-bridge",""],["puente de gluteo|hip thrust","mp4","bodyweight-glute-bridge",""],["curl femoral|hamstring curl","mp4","seated-leg-curl",""],["peso muerto rumano|peso muerto.*unilateral|stiff leg deadlift|peso muerto","mp4","stiff-leg-deadlift",""],["elevacion de talones|calf raise|gemelos|soleo","mp4","standing-machine-calf-raise",""],["prensa de piernas|leg press","mp4","leg-press",""],["extension de cuadriceps|leg extension","mp4","leg-extension",""],["sentadilla bulgara|sentadilla split|zancada|lunge|curtsy","mp4","cradle-walk-to-forward-lunge",""],["sentadilla goblet|sentadilla sumo|box squat|sentadilla a silla|sentadilla|squat","mp4","dumbbell-goblet-squat",""],["remo rapido|remo con banda","mp4","seated-cable-row",""],["(?:^| )press(?: |$)","mp4","military-press",""]].map(function (rule) {
+  return { re: new RegExp(rule[0], "i"), kind: rule[1], value: rule[2], label: rule[3] || "" };
+});
+
+function resolveWorkoutVideo(exerciseName, exerciseTag, exerciseType) {
+  var normalized = String(exerciseName || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[’‘]/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+  for (var i = 0; i < WORKOUT_VIDEO_MATCHERS.length; i++) {
+    var match = WORKOUT_VIDEO_MATCHERS[i];
+    if (match.re.test(normalized)) {
+      if (match.kind === "mp4" && !WORKOUT_VIDEO_LIBRARY[match.value]) continue;
+      return match;
+    }
+  }
+
+  var tag = String(exerciseTag || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  var fallbackSlug = /espalda|dorsal/.test(tag) ? "bent-over-row"
+    : /pecho|pectoral/.test(tag) ? "push-up"
+    : /pierna|gluteo|cuadriceps/.test(tag) ? "dumbbell-goblet-squat"
+    : /hombro|deltoide/.test(tag) ? "military-press"
+    : /crossfit|hyrox|funcional/.test(tag) ? "barbell-thruster"
+    : exerciseType === "pull" ? "bent-over-row"
+    : exerciseType === "push" ? "push-up"
+    : "dead-bug";
+  return { kind: "mp4", value: fallbackSlug, label: WORKOUT_VIDEO_LIBRARY[fallbackSlug] || fallbackSlug };
 }
 
 function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
   var exerciseTitle = String(exName || "Ejercicio");
   var safeTitle = escapeAttr(exerciseTitle);
-  var normalized = typeof normalizeSpanishText === "function"
-    ? normalizeSpanishText(exerciseTitle)
-    : exerciseTitle.toLowerCase();
-  var curatedVideos = [
-    { re: /remo seal|seal row/, id: "Sm8O4hjJr9M", label: "Seal Row con mancuernas" },
-    { re: /remo\s+(?:a\s+un\s+brazo|unilateral).*(?:apoy|banco|silla)/, id: "fZYGcNtMWSc", label: "Remo unilateral con mancuerna y apoyo" },
-    { re: /remo con barra o mancuernas de pie|remo.*barra.*sin balanceo/, id: "CDpMyeaBT64", label: "Remo con barra inclinado, sin balanceo" },
-    { re: /remo alterno en cuadrupedia.*plancha.*mancuernas|remo alterno.*plancha.*mancuernas/, id: "uOnabwPPc2w", label: "Remo renegado alterno modificado" },
-    { re: /pulldown.*brazos rectos.*(banda|elastica)|brazos rectos.*(banda|elastica).*pulldown/, id: "10tZlKH7sKY", label: "Pulldown con banda y brazos rectos" },
-    { re: /pulldown.*brazos rectos.*(polea|cable)|brazos rectos.*(polea|cable).*pulldown/, id: "CLlpzP02cgs", label: "Pulldown en polea con brazos rectos" },
-    { re: /wall slides|deslizamientos de pared/, id: "CC0Lbl5MRkI", label: "Deslizamientos de pared para hombros" },
-    { re: /face\s*pull|jal[oó]n.*cara|tir[oó]n.*cara/, id: "7Ks6tmEuKNo", label: "Face Pull con banda elástica en casa" }
-  ];
-  var selectedVideo = null;
-  for (var i = 0; i < curatedVideos.length; i++) {
-    if (curatedVideos[i].re.test(normalized)) {
-      selectedVideo = curatedVideos[i];
-      break;
-    }
-  }
-
-  var searchUrl = "https://www.youtube.com/results?search_query=" +
-    encodeURIComponent(exerciseTitle + " demostración técnica ejercicio");
-  var mediaHtml = "";
-  var videoDescription = "";
-
-  if (selectedVideo) {
-    var thumbnailUrl = "https://img.youtube.com/vi/" + selectedVideo.id + "/hqdefault.jpg";
-    mediaHtml = '<div style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
-      '<button type="button" data-video-id="' + selectedVideo.id + '" data-video-title="' + safeTitle + '" onclick="playWorkoutVideoInline(this)" aria-label="Reproducir vídeo de ' + safeTitle + ' dentro de la tarjeta" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;border:0;padding:0;background:#0f172a;color:white;">' +
-      '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.82;pointer-events:none;">' +
-      '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;pointer-events:none;">▶ Reproducir aquí</span></button></div>';
-    videoDescription = 'Vídeo integrado: ' + escapeAttr(selectedVideo.label) + '.';
-  } else {
-    mediaHtml = '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" onclick="return confirm(&quot;Se abrirá YouTube fuera de la app. ¿Quieres continuar?&quot;)" aria-label="Buscar una demostración de ' + safeTitle + ' en YouTube" style="display:flex;flex-direction:column;gap:.45rem;width:176px;height:118px;box-sizing:border-box;align-items:center;justify-content:center;text-align:center;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:linear-gradient(145deg,#17233a,#0f172a);color:#f8fafc;text-decoration:none;padding:.6rem;">' +
-      '<span aria-hidden="true" style="font-size:1.55rem;line-height:1;color:#fb7185;">▶</span><strong style="font-size:.77rem;">Buscar fuera de la app</strong><small style="font-size:.64rem;line-height:1.25;color:#cbd5e1;">YouTube se abrirá solo si confirmas</small></a>';
-    videoDescription = "Busca vídeos usando el nombre exacto de este ejercicio.";
-  }
+  var selectedVideo = resolveWorkoutVideo(exerciseTitle, exTag, exType);
+  var videoLabel = selectedVideo.kind === "mp4"
+    ? (WORKOUT_VIDEO_LIBRARY[selectedVideo.value] || selectedVideo.value)
+    : selectedVideo.label;
+  var safeVideoLabel = escapeAttr(videoLabel);
+  var thumb = selectedVideo.kind === "youtube"
+    ? '<img src="https://img.youtube.com/vi/' + selectedVideo.value + '/hqdefault.jpg" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.82;pointer-events:none;">'
+    : '<span aria-hidden="true" style="position:absolute;inset:0;display:block;background:radial-gradient(circle at 70% 25%,rgba(99,102,241,.3),transparent 40%),linear-gradient(145deg,#17233a,#0f172a);pointer-events:none;"></span>';
+  var mediaHtml = '<button type="button" data-video-kind="' + selectedVideo.kind + '" data-video-value="' + selectedVideo.value + '" data-video-title="' + safeTitle + '" onclick="playWorkoutVideoInline(this)" aria-label="Reproducir demostración de ' + safeTitle + ' dentro de la app" style="position:relative;display:flex;width:100%;aspect-ratio:16/9;min-height:112px;align-items:center;justify-content:center;gap:.45rem;flex-direction:column;cursor:pointer;overflow:hidden;border:1px solid rgba(148,163,184,.35);border-radius:10px;padding:.6rem;background:#0f172a;color:#f8fafc;">' +
+    thumb +
+    '<span style="position:relative;background:rgba(15,23,42,.9);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;pointer-events:none;">▶ Reproducir aquí</span>' +
+    '<small style="position:relative;max-width:95%;text-align:center;line-height:1.2;color:#e2e8f0;font-size:.64rem;pointer-events:none;">' + safeVideoLabel + '</small></button>';
 
   return '<div style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;width:100%;">' +
-    '<div style="flex:0 0 176px;">' + mediaHtml + '</div>' +
+    '<div style="flex:0 1 220px;width:min(100%,220px);min-width:min(100%,176px);">' + mediaHtml + '</div>' +
     '<div style="font-size:.76rem;color:var(--text-muted);line-height:1.4;flex:1;min-width:170px;">' +
     '<b style="display:block;color:#fb7185;margin-bottom:4px;">Demostración en vídeo</b>' +
     '<div style="color:var(--text-main);font-weight:600;">' + safeTitle + '</div>' +
-    '<div style="margin-top:5px;font-size:.68rem;opacity:.86;">' + videoDescription + '</div>' +
+    '<div style="margin-top:5px;font-size:.68rem;opacity:.86;">Clip de referencia: ' + safeVideoLabel + '. La ficha indica la variante concreta.</div>' +
     '</div></div>';
 }
+
+
 var MOTIVATIONAL_PIN_THEMES = {
   yo: [
     { title: "Chispa encendida", desc: "Hoy cuentas y sumas. Cada serie en casa construye tu versión más fuerte." },
