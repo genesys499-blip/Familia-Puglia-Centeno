@@ -819,6 +819,23 @@ function saveWorkoutProgressLoads() {
 
 var FPC_EXERCISE_FIGURE_COUNTER = 0;
 
+function playWorkoutVideoInline(button) {
+  if (!button || !button.parentNode) return;
+  var videoId = button.getAttribute("data-video-id") || "";
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return;
+
+  var videoTitle = button.getAttribute("data-video-title") || "Ejercicio";
+  var player = document.createElement("iframe");
+  player.src = "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1&playsinline=1&rel=0";
+  player.title = "Demostración: " + videoTitle;
+  player.loading = "eager";
+  player.referrerPolicy = "strict-origin-when-cross-origin";
+  player.allow = "autoplay; encrypted-media; gyroscope; picture-in-picture; web-share";
+  player.allowFullscreen = true;
+  player.style.cssText = "display:block;width:100%;height:auto;aspect-ratio:16/9;border:0;";
+  button.parentNode.replaceChild(player, button);
+}
+
 function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
   var exerciseTitle = String(exName || "Ejercicio");
   var safeTitle = escapeAttr(exerciseTitle);
@@ -847,15 +864,12 @@ function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
   var videoDescription = "";
 
   if (selectedVideo) {
-    var watchUrl = "https://www.youtube.com/watch?v=" + selectedVideo.id;
     var thumbnailUrl = "https://img.youtube.com/vi/" + selectedVideo.id + "/hqdefault.jpg";
-    mediaHtml = '<details style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
-      '<summary aria-label="Reproducir vídeo de ' + safeTitle + ' dentro de la tarjeta" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;list-style:none;">' +
-      '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.78;">' +
-      '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;">▶ Ver vídeo aquí</span></summary>' +
-      '<iframe src="https://www.youtube-nocookie.com/embed/' + selectedVideo.id + '?rel=0&playsinline=1" title="Demostración: ' + safeTitle + '" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen style="display:block;width:100%;aspect-ratio:16/9;border:0;"></iframe>' +
-      '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" onclick="return confirm(&quot;Se abrirá YouTube fuera de la app. ¿Quieres continuar?&quot;)" style="display:block;padding:.4rem .55rem;color:#f8fafc;font-size:.72rem;text-align:center;">Si no carga, abrir en YouTube</a></details>';
-    videoDescription = 'Vídeo elegido: ' + escapeAttr(selectedVideo.label) + '.';
+    mediaHtml = '<div style="width:176px;min-width:176px;border:1px solid rgba(148,163,184,.35);border-radius:11px;overflow:hidden;background:#0f172a;">' +
+      '<button type="button" data-video-id="' + selectedVideo.id + '" data-video-title="' + safeTitle + '" onclick="playWorkoutVideoInline(this)" aria-label="Reproducir vídeo de ' + safeTitle + ' dentro de la tarjeta" style="position:relative;display:flex;width:176px;height:118px;align-items:center;justify-content:center;cursor:pointer;border:0;padding:0;background:#0f172a;color:white;">' +
+      '<img src="' + thumbnailUrl + '" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.82;pointer-events:none;">' +
+      '<span style="position:relative;background:rgba(15,23,42,.88);color:white;padding:.42rem .65rem;border-radius:999px;font-weight:700;font-size:.75rem;pointer-events:none;">▶ Reproducir aquí</span></button></div>';
+    videoDescription = 'Vídeo integrado: ' + escapeAttr(selectedVideo.label) + '.';
   } else {
     mediaHtml = '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" onclick="return confirm(&quot;Se abrirá YouTube fuera de la app. ¿Quieres continuar?&quot;)" aria-label="Buscar una demostración de ' + safeTitle + ' en YouTube" style="display:flex;flex-direction:column;gap:.45rem;width:176px;height:118px;box-sizing:border-box;align-items:center;justify-content:center;text-align:center;border-radius:11px;border:1px solid rgba(148,163,184,.35);background:linear-gradient(145deg,#17233a,#0f172a);color:#f8fafc;text-decoration:none;padding:.6rem;">' +
       '<span aria-hidden="true" style="font-size:1.55rem;line-height:1;color:#fb7185;">▶</span><strong style="font-size:.77rem;">Buscar fuera de la app</strong><small style="font-size:.64rem;line-height:1.25;color:#cbd5e1;">YouTube se abrirá solo si confirmas</small></a>';
@@ -868,7 +882,6 @@ function getExerciseVideoHTML(exType, exName, exTag, exDescription) {
     '<b style="display:block;color:#fb7185;margin-bottom:4px;">Demostración en vídeo</b>' +
     '<div style="color:var(--text-main);font-weight:600;">' + safeTitle + '</div>' +
     '<div style="margin-top:5px;font-size:.68rem;opacity:.86;">' + videoDescription + '</div>' +
-    (selectedVideo ? '<a href="' + searchUrl + '" target="_blank" rel="noopener noreferrer" onclick="return confirm(&quot;Se abrirá YouTube fuera de la app. ¿Quieres continuar?&quot;)" style="display:inline-block;margin-top:5px;color:#cbd5e1;font-size:.68rem;">Buscar otra demostración</a>' : '') +
     '</div></div>';
 }
 var MOTIVATIONAL_PIN_THEMES = {
