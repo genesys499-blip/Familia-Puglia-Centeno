@@ -350,6 +350,12 @@ function getRecipeExtras(recipeId) {
 
 function defaultPortionForItem(item, role) {
   var unit = getInventoryUnit(item);
+  if (role === "seasoning") {
+    if (unit === "kg") return 0.005;
+    if (unit === "g" || unit === "ml") return 5;
+    if (unit === "l") return 0.005;
+    return 1;
+  }
   if (unit === "kg") return role === "savory_protein" ? 0.15 : role === "sweet_breakfast" ? 0.05 : 0.1;
   if (unit === "g") return role === "savory_protein" ? 150 : role === "sweet_breakfast" ? 50 : 100;
   if (unit === "l") return 0.15;
@@ -394,51 +400,114 @@ function getAllRecipeIngredients(recipe) {
   return merged;
 }
 
-function isIngredientInStock(ingredient) {
+function getIngredientAvailableAmount(ingredient) {
   var matches = getMatchingInventoryItems(ingredient.key);
   var available = 0;
+  var names = [];
   for (var i = 0; i < matches.length; i++) {
     var converted = convertQuantity(getInventoryQty(matches[i]), getInventoryUnit(matches[i]), ingredient.unit, ingredient.key);
-    if (converted !== null) available += Math.max(0, converted);
+    if (converted === null) continue;
+    available += Math.max(0, converted);
+    if (names.indexOf(matches[i].name) === -1) names.push(matches[i].name);
   }
-  return available + 0.000001 >= ingredient.deduct;
+  return { quantity: available, names: names };
+}
+
+function formatKitchenQuantity(amount, unit) {
+  var value = Number(amount) || 0;
+  var normalized = normalizeInventoryUnit(unit);
+  if (normalized === "g" || normalized === "ml") return Math.round(value) + " " + normalized;
+  var rounded = Math.round(value * 100) / 100;
+  return String(rounded) + " " + normalized;
+}
+
+function isIngredientInStock(ingredient) {
+  var status = getIngredientAvailableAmount(ingredient);
+  return status.quantity + 0.000001 >= ingredient.deduct;
 }
 
 function evaluateRecipe(recipe) {
   var reqs = getAllRecipeIngredients(recipe);
-  if (reqs.length === 0) return { pct: 100, have: [], missing: [], extras: [] };
-  var have = [], missing = [], extras = [];
+  if (reqs.length === 0) return { pct: 0, have: [], missing: [], missingDetails: [], extras: [], hasAny: false };
+  var have = [], missing = [], missingDetails = [], extras = [], fullyAvailable = 0, hasAny = false;
+
   for (var i = 0; i < reqs.length; i++) {
     var ing = reqs[i];
+    var status = getIngredientAvailableAmount(ing);
+    var required = Math.max(0, Number(ing.deduct) || 0);
+    var enough = status.quantity + 0.000001 >= required;
     if (ing.isExtra) extras.push(ing.label);
-    if (isIngredientInStock(ing)) have.push(ing.label);
-    else missing.push(ing.label);
+
+    if (status.quantity > 0) {
+      hasAny = true;
+      have.push((status.names.length ? status.names.join(" + ") : ing.label) + ": " +
+        formatKitchenQuantity(status.quantity, ing.unit) + " / " + formatKitchenQuantity(required, ing.unit));
+    }
+
+    if (enough) {
+      fullyAvailable++;
+    } else {
+      missing.push(status.names.length ? status.names[0] : ing.label);
+      var deficit = Math.max(0, required - status.quantity);
+      missingDetails.push(ing.label + " (faltan " + formatKitchenQuantity(deficit, ing.unit) + ")");
+    }
   }
-  return { pct: Math.round((have.length / reqs.length) * 100), have: have, missing: missing, extras: extras };
+
+  return {
+    pct: Math.round((fullyAvailable / reqs.length) * 100),
+    have: have,
+    missing: missing,
+    missingDetails: missingDetails,
+    extras: extras,
+    hasAny: hasAny
+  };
 }
 
 function classifyIngredientRole(name) {
   var n = normalizeIng(name);
-  if (/avena|proteina|yogur|platano|banana|fresa|fruta|cacao|canela|leche|miel|granola|cereal/.test(n)) return "sweet_breakfast";
-  if (/pollo|pavo|carne|ternera|cerdo|salmon|salmonete|atun|pescado|huevo|tofu|queso|garbanzo|lenteja|alubia|judia|frijol/.test(n)) return "savory_protein";
-  if (/arroz|pasta|patata|papa|pan|tortilla|quinoa|cuscus|couscous|fideo|noodle|harina|maiz/.test(n)) return "carb_base";
-  if (/verdura|vegetal|espinaca|aguacate|tomate|cebolla|lechuga|zanahoria|pimiento|calabacin|brocoli|coliflor|champinon|seta|pepino|guisante/.test(n)) return "veggie";
+  if (/canela|avena|proteina|yogur|platano|banana|fresa|fruta|manzana|pera|kiwi|uva|melocoton|naranja|cacao|miel|granola|cereal|leche/.test(n)) return "sweet_breakfast";
+  if (/aceite|sal|pimienta|ajo|perejil|oregano|comino|pimenton|paprika|vinagre|limon|especia|condimento|caldo/.test(n)) return "seasoning";
+  if (/pollo|pavo|carne|ternera|cerdo|salmon|salmonete|atun|pescado|merluza|bacalao|tilapia|huevo|tofu|queso|gamba|langostino|marisco|garbanzo|lenteja|alubia|judia|frijol|tempeh/.test(n)) return "savory_protein";
+  if (/arroz|pasta|patata|papa|pan|tortilla|quinoa|cuscus|couscous|fideo|noodle|harina|maiz|boniato|yuca/.test(n)) return "carb_base";
+  if (/verdura|vegetal|espinaca|aguacate|tomate|cebolla|lechuga|zanahoria|pimiento|calabacin|brocoli|coliflor|champinon|seta|pepino|guisante|calabaza|berenjena|repollo|col|esparrago/.test(n)) return "veggie";
   return "other";
 }
 
-function addDynamicRecipe(target, items, moment, name, style, steps) {
+function estimateDynamicPrepTime(items) {
+  var names = items.map(function(item) { return normalizeIng(item.name); }).join(" ");
+  if (/yogur|fruta|platano|banana|fresa/.test(names) && !/huevo|pollo|pescado|carne/.test(names)) return "5 min";
+  if (/avena/.test(names) && /leche/.test(names)) return "10 min";
+  if (/huevo/.test(names)) return "10–15 min";
+  if (/pasta/.test(names)) return "20–25 min";
+  if (/arroz/.test(names)) return "25–35 min";
+  if (/pescado|salmon|salmonete|merluza|bacalao|tilapia/.test(names)) return "20–25 min";
+  if (/pollo|pavo|carne|ternera|cerdo/.test(names)) return "25–35 min";
+  return "15–20 min";
+}
+
+function addDynamicRecipe(target, items, moment, name, style, steps, prepTime) {
   var unique = [];
   items.forEach(function(item) {
-    if (item && item.name && !unique.some(function(old) { return ingredientNamesMatch(old.name, item.name); })) unique.push(item);
+    if (item && item.name && !unique.some(function(old) {
+      return normalizeIng(old.name) === normalizeIng(item.name);
+    })) unique.push(item);
   });
-  if (!unique.length) return;
+  if (unique.length < 2) return;
+  if (target.filter(function(recipe) { return recipe.moment === moment; }).length >= 6) return;
+
   var id = "dyn_" + moment + "_" + unique.map(function(item) {
     return normalizeIng(item.name).replace(/\s+/g, "_");
   }).join("_");
   if (target.some(function(recipe) { return recipe.id === id; })) return;
   target.push({
-    id: id, name: name, moment: moment, style: style + " · ⚡ Con tu inventario",
-    ingredients: unique.map(makeInventoryRecipeIngredient), steps: steps, isDynamic: true
+    id: id,
+    name: name,
+    moment: moment,
+    style: style + " · ⚡ Con tu inventario",
+    ingredients: unique.map(makeInventoryRecipeIngredient),
+    steps: steps,
+    prepTime: prepTime || estimateDynamicPrepTime(unique),
+    isDynamic: true
   });
 }
 
@@ -448,99 +517,143 @@ function getItemsForRole(items, role) {
 
 function buildDynamicInventorySuggestions(momentFilter) {
   var items = getAvailableInventoryItems();
-  if (!items.length) return [];
+  if (items.length < 2) return [];
+
   var sweet = getItemsForRole(items, "sweet_breakfast");
   var proteins = getItemsForRole(items, "savory_protein");
+  var eggs = proteins.filter(function(item) { return /huevo/i.test(normalizeIng(item.name)); });
+  var mainProteins = proteins.filter(function(item) { return !/huevo/i.test(normalizeIng(item.name)); });
   var carbs = getItemsForRole(items, "carb_base");
   var vegetables = getItemsForRole(items, "veggie");
-  var eggs = proteins.filter(function(item) { return /huevo/i.test(normalizeIng(item.name)); });
-  var bread = carbs.filter(function(item) { return /pan|tortilla/i.test(normalizeIng(item.name)); });
-  var avocados = vegetables.filter(function(item) { return /aguacate/i.test(normalizeIng(item.name)); });
+  var seasonings = getItemsForRole(items, "seasoning");
   var plainVeg = vegetables.filter(function(item) { return !/aguacate/i.test(normalizeIng(item.name)); });
+  var avocado = vegetables.find(function(item) { return /aguacate/i.test(normalizeIng(item.name)); });
+  var breads = carbs.filter(function(item) { return /pan|tortilla/.test(normalizeIng(item.name)); });
+  var cereals = sweet.filter(function(item) { return /avena|granola|cereal/.test(normalizeIng(item.name)); });
+  var dairy = sweet.filter(function(item) { return /yogur|leche/.test(normalizeIng(item.name)); });
+  var fruits = sweet.filter(function(item) { return /platano|banana|fresa|fruta|manzana|pera|kiwi|uva|melocoton|naranja/.test(normalizeIng(item.name)); });
   var moments = momentFilter === "todos" ? ["desayuno", "almuerzo", "merienda", "cena"] : [momentFilter];
   var result = [];
 
   moments.forEach(function(moment) {
     if (moment === "desayuno") {
-      sweet.forEach(function(main, index) {
-        var side = sweet.length > 1 ? sweet[(index + 1) % sweet.length] : null;
-        if (side && ingredientNamesMatch(main.name, side.name)) side = null;
-        var combo = side ? [main, side] : [main];
-        addDynamicRecipe(result, combo, moment, combo.map(function(it) { return it.name; }).join(" con "),
-          "Desayuno personalizable", /avena|cereal|granola/i.test(normalizeIng(main.name))
-            ? "Prepara " + main.name + " con " + (side ? side.name : "agua o leche") + " hasta obtener la textura que prefieras."
-            : "Combina " + combo.map(function(it) { return it.name; }).join(" con ") + " y sirve al momento.");
-      });
-      eggs.forEach(function(item) {
-        var combo = [item];
-        if (plainVeg.length) combo.push(plainVeg[0]);
-        if (avocados.length) combo.push(avocados[0]);
-        else if (bread.length) combo.push(bread[0]);
-        var sides = combo.slice(1).map(function(it) { return it.name; });
-        addDynamicRecipe(result, combo, moment, "Huevos con " + (sides.length ? sides.join(" y ") : "acompañamiento"),
-          "Desayuno salado", sides.length
-            ? "Saltea " + sides.join(" y ") + " si necesita cocción; añade los huevos batidos y cocina hasta que cuajen."
-            : "Prepara los huevos revueltos o en tortilla a fuego medio-bajo hasta que cuajen.");
-      });
-      if (!sweet.length && !eggs.length && bread.length && proteins.length) {
-        addDynamicRecipe(result, [proteins[0], bread[0]], moment, bread[0].name + " con " + proteins[0].name,
-          "Desayuno salado", "Prepara " + proteins[0].name + " según el producto y sírvelo con " + bread[0].name + ".");
-      }
-    }
-
-    if (moment === "almuerzo" && proteins.length) {
-      proteins.forEach(function(protein, index) {
-        var carb = carbs.length ? carbs[index % carbs.length] : null;
-        var veg = vegetables.length ? vegetables[index % vegetables.length] : null;
-        var combo = [protein];
-        if (carb) combo.push(carb);
+      eggs.forEach(function(egg, index) {
+        var veg = plainVeg.length ? plainVeg[index % plainVeg.length] : null;
+        var bread = breads.length ? breads[index % breads.length] : null;
+        var combo = [egg];
         if (veg) combo.push(veg);
-        var sides = combo.slice(1).map(function(it) { return it.name; });
-        var isEgg = /huevo/i.test(normalizeIng(protein.name));
-        var title = isEgg
-          ? (carb ? carb.name + " salteado con huevo" : "Huevos con " + (veg ? veg.name : "guarnición"))
-          : protein.name + (sides.length ? " con " + sides.join(" y ") : " a la plancha");
-        var steps = isEgg
-          ? "Prepara " + (carb ? carb.name : "la guarnición") + (veg ? " con " + veg.name : "") + "; añade los huevos y cocina hasta que cuajen."
-          : "Cocina " + protein.name + " hasta que esté hecho. Prepara " + (sides.length ? sides.join(" y ") : "la guarnición") + " y sirve junto.";
-        addDynamicRecipe(result, combo, moment, title, "Almuerzo equilibrado", steps);
+        else if (bread) combo.push(bread);
+        if (avocado) combo.push(avocado);
+        if (combo.length < 2 && bread) combo.push(bread);
+        if (combo.length >= 2) {
+          var sides = combo.slice(1).map(function(item) { return item.name; });
+          addDynamicRecipe(result, combo, moment, "Revuelto de " + egg.name + " con " + sides.join(" y "),
+            "Desayuno salado",
+            "Corta " + sides.join(" y ") + " si hace falta y saltéalos hasta que estén tiernos. Bate " + egg.name +
+              ", añádelo a la sartén y remueve a fuego medio-bajo hasta que cuaje. Sirve caliente.",
+            "10–15 min");
+        }
       });
-    }
 
-    if (moment === "almuerzo" && !proteins.length && carbs.length && vegetables.length) {
-      carbs.forEach(function(carb, index) {
-        var veg = vegetables[index % vegetables.length];
-        addDynamicRecipe(result, [carb, veg], moment, carb.name + " con " + veg.name, "Almuerzo vegetal",
-          "Prepara " + carb.name + " según el producto y acompáñalo con " + veg.name + ".");
+      cereals.forEach(function(cereal, index) {
+        var milk = dairy.find(function(item) { return /leche/.test(normalizeIng(item.name)); });
+        var fruit = fruits.length ? fruits[index % fruits.length] : null;
+        if (milk) {
+          var combo = [cereal, milk];
+          if (fruit) combo.push(fruit);
+          addDynamicRecipe(result, combo, moment,
+            cereal.name + " con " + milk.name + (fruit ? " y " + fruit.name : ""),
+            "Desayuno · preparado en cazo",
+            "Calienta " + milk.name + " a fuego bajo. Añade " + cereal.name +
+              " y remueve hasta que se ablande y espese; sirve con " + (fruit ? fruit.name + " cortada por encima." : "la mezcla caliente."),
+            /avena/.test(normalizeIng(cereal.name)) ? "10 min" : "5–10 min");
+        }
+      });
+
+      dairy.filter(function(item) { return /yogur/.test(normalizeIng(item.name)); }).forEach(function(yogurt, index) {
+        var fruit = fruits.length ? fruits[index % fruits.length] : null;
+        if (!fruit) return;
+        var cereal = cereals.length ? cereals[index % cereals.length] : null;
+        var combo = [yogurt, fruit];
+        if (cereal) combo.push(cereal);
+        addDynamicRecipe(result, combo, moment,
+          yogurt.name + " con " + fruit.name + (cereal ? " y " + cereal.name : ""),
+          "Desayuno · sin cocción",
+          "Pon " + yogurt.name + " en un bol, corta " + fruit.name +
+            " y añádela. Termina con " + (cereal ? cereal.name + " por encima." : "los ingredientes al gusto."),
+          "5 min");
       });
     }
 
     if (moment === "merienda") {
-      if (sweet.length) {
-        sweet.forEach(function(main, index) {
-          var side = sweet.length > 1 ? sweet[(index + 1) % sweet.length] : null;
-          if (side && ingredientNamesMatch(main.name, side.name)) side = null;
-          var combo = side ? [main, side] : [main];
-          addDynamicRecipe(result, combo, moment, combo.map(function(it) { return it.name; }).join(" con "),
-            "Merienda sencilla", "Combina " + combo.map(function(it) { return it.name; }).join(" con ") + " y sirve; si requiere preparación, sigue su envase.");
-        });
-      } else if (eggs.length && (avocados.length || plainVeg.length)) {
-        var side = avocados[0] || plainVeg[0];
-        addDynamicRecipe(result, [eggs[0], side], moment, "Bocado de huevo con " + side.name,
-          "Merienda salada", "Cuece o cocina el huevo hasta que esté hecho y sírvelo con " + side.name + ".");
+      dairy.filter(function(item) { return /yogur/.test(normalizeIng(item.name)); }).forEach(function(yogurt, index) {
+        var fruit = fruits.length ? fruits[index % fruits.length] : null;
+        if (!fruit) return;
+        var cereal = cereals.length ? cereals[index % cereals.length] : null;
+        var combo = [yogurt, fruit];
+        if (cereal) combo.push(cereal);
+        addDynamicRecipe(result, combo, moment,
+          "Merienda de " + yogurt.name + " con " + fruit.name + (cereal ? " y " + cereal.name : ""),
+          "Merienda · sin cocción",
+          "Sirve " + yogurt.name + " en un bol, añade " + fruit.name +
+            " cortada y termina con " + (cereal ? cereal.name + "." : "una mezcla sencilla."),
+          "5 min");
+      });
+      if (eggs.length && breads.length) {
+        addDynamicRecipe(result, [eggs[0], breads[0]], moment,
+          breads[0].name + " con " + eggs[0].name, "Merienda salada",
+          "Tuesta " + breads[0].name + " y acompáñalo con " + eggs[0].name +
+            " revuelto o cocido. Cocina el huevo completamente.", "10–15 min");
       }
     }
 
-    if (moment === "cena" && proteins.length) {
-      proteins.forEach(function(protein, index) {
-        var veg = vegetables.length ? vegetables[index % vegetables.length] : null;
-        var combo = veg ? [protein, veg] : [protein];
-        var isEgg = /huevo/i.test(normalizeIng(protein.name));
-        addDynamicRecipe(result, combo, moment, protein.name + (veg ? " con " + veg.name : " a la plancha"),
-          "Cena sencilla", isEgg
-            ? "Cocina " + (veg ? veg.name : "la guarnición") + " y añade los huevos, removiendo hasta que cuajen."
-            : "Cocina " + protein.name + " hasta que esté hecho y acompáñalo con " + (veg ? veg.name : "una guarnición disponible") + ".");
+    if (moment === "almuerzo" || moment === "cena") {
+      var mealProteins = mainProteins.concat(eggs.slice(0, 1));
+      mealProteins.forEach(function(protein, index) {
+        var carb = carbs.length ? carbs[index % carbs.length] : null;
+        var veg = plainVeg.length ? plainVeg[index % plainVeg.length] : null;
+        var combo = [protein];
+        if (carb) combo.push(carb);
+        if (veg) combo.push(veg);
+        else if (!carb && avocado) combo.push(avocado);
+        if (combo.length < 2) return;
+
+        var sides = combo.slice(1).map(function(item) { return item.name; });
+        var isEgg = /huevo/.test(normalizeIng(protein.name));
+        var carbName = carb ? normalizeIng(carb.name) : "";
+        var carbSteps = carb
+          ? (/arroz/.test(carbName)
+              ? "Cuece " + carb.name + " siguiendo el envase. "
+              : /pasta|fideo/.test(carbName)
+                ? "Cuece " + carb.name + " al dente siguiendo el envase. "
+                : /patata|boniato|yuca/.test(carbName)
+                  ? "Corta " + carb.name + " en trozos pequeños y cuécelo hasta que esté tierno; comprueba el tiempo indicado en el envase. "
+                  : "Prepara " + carb.name + " siguiendo las instrucciones del envase. ")
+          : "";
+        var proteinSteps = isEgg
+          ? "Bate " + protein.name + " y cuájalo en sartén a fuego medio-bajo. "
+          : "Cocina " + protein.name + " en sartén a fuego medio, girándolo hasta que esté completamente hecho. ";
+        var vegSteps = veg
+          ? "Saltea " + veg.name + " hasta que esté tierno. "
+          : avocado ? "Acompaña con " + avocado.name + " cortado." : "";
+        var stepText = carbSteps + proteinSteps + vegSteps + "Sirve junto y ajusta sal o especias solo si las tienes.";
+        var title = protein.name + " con " + sides.join(" y ");
+        if (isEgg && carb && /arroz/.test(normalizeIng(carb.name))) title = carb.name + " salteado con " + protein.name + (veg ? " y " + veg.name : "");
+        addDynamicRecipe(result, combo, moment, title,
+          moment === "cena" ? "Cena · con productos disponibles" : "Almuerzo · con productos disponibles",
+          stepText);
       });
+
+      if (!mealProteins.length && carbs.length && plainVeg.length) {
+        carbs.forEach(function(carb, index) {
+          var veg = plainVeg[index % plainVeg.length];
+          addDynamicRecipe(result, [carb, veg], moment, carb.name + " con " + veg.name,
+            "Plato vegetal",
+            "Prepara " + carb.name + " siguiendo el envase y saltea " + veg.name +
+              " hasta que esté tierno. Mezcla y cocina unos minutos más para integrar los sabores.",
+            /arroz/.test(normalizeIng(carb.name)) ? "25–35 min" : "20–25 min");
+        });
+      }
     }
   });
   return result;
@@ -654,6 +767,13 @@ function cookRecipeAndDiscount(recipeId) {
   var recipe = findRecipeById(recipeId);
   if (!recipe || typeof inventoryData === "undefined") return;
 
+  var availability = evaluateRecipe(recipe);
+  if (availability.missing.length > 0) {
+    alert("Todavía no se descontó nada. Para cocinar '" + recipe.name + "' falta: " +
+      availability.missingDetails.join(", ") + ". Añade esos productos al inventario o a Compra y vuelve a intentarlo.");
+    return;
+  }
+
   var allIngredients = getAllRecipeIngredients(recipe);
   var discounted = [];
   var lowStockNames = [];
@@ -733,28 +853,61 @@ function sendRecipeMissingToCompra(recipeId) {
   alert("🛒 Faltantes de '" + recipe.name + "': " + evalRes.missing.join(", ") + (added > 0 ? ("\nSe añadieron " + added + " producto(s) a la Lista de la Compra.") : "\nYa estaban en tu Lista de la Compra."));
 }
 
-function renderIngredientPickerBox(recipeId) {
-  var invItems = getAvailableInventoryItems();
-  var extras = getRecipeExtras(recipeId);
+function isCompatibleInventoryAddition(recipe, item) {
+  if (!recipe || !item) return false;
+  var role = classifyIngredientRole(item.name);
+  if (role === "other") return false;
+  var isBreakfastOrSnack = recipe.moment === "desayuno" || recipe.moment === "merienda";
+  var isEgg = /huevo/i.test(normalizeIng(item.name));
+  if (role === "seasoning") {
+    return !isBreakfastOrSnack || /canela|miel|cacao/.test(normalizeIng(item.name));
+  }
+  if (!isBreakfastOrSnack) {
+    return role === "savory_protein" || role === "carb_base" || role === "veggie";
+  }
+  if (role === "sweet_breakfast") return true;
+  if (role === "carb_base") return true;
+  if (role === "savory_protein") return isEgg;
+  if (role === "veggie") {
+    var recipeHasEgg = (recipe.ingredients || []).some(function(ingredient) {
+      return /huevo/i.test(normalizeIng(ingredient.key));
+    });
+    return recipeHasEgg;
+  }
+  return false;
+}
 
-  if (invItems.length === 0) {
+function renderIngredientPickerBox(recipeId) {
+  var recipe = findRecipeById(recipeId);
+  var inventoryItems = getAvailableInventoryItems();
+  var extras = getRecipeExtras(recipeId);
+  if (!recipe) return "";
+
+  var compatibleItems = inventoryItems.filter(function(item) {
+    var alreadyBase = (recipe.ingredients || []).some(function(ingredient) {
+      return ingredientNamesMatch(ingredient.key, item.name);
+    });
+    return !alreadyBase && isCompatibleInventoryAddition(recipe, item);
+  });
+
+  if (compatibleItems.length === 0) {
     return '' +
       '<div style="margin-top:0.65rem; padding:0.65rem; background:rgba(0,0,0,0.28); border:1px solid var(--border); border-radius:8px; font-size:0.76rem; color:var(--text-muted);">' +
-        'No hay ingredientes disponibles en tu inventario ahora mismo.' +
+        'No hay más ingredientes compatibles en el inventario para esta receta. Los productos que no encajan no se proponen.' +
       '</div>';
   }
 
   var chipsHtml = '<div style="display:flex; flex-wrap:wrap; gap:0.35rem; margin-top:0.45rem;">';
-  for (var i = 0; i < invItems.length; i++) {
-    var it = invItems[i];
-    var isAdded = extras.some(function(ex) { return normalizeIng(ex.key) === normalizeIng(it.name); });
+  for (var i = 0; i < compatibleItems.length; i++) {
+    var item = compatibleItems[i];
+    var isAdded = extras.some(function(extra) { return ingredientNamesMatch(extra.key, item.name); });
     var activeStyle = isAdded
       ? 'background:rgba(16,185,129,0.22); border-color:#10b981; color:#34d399;'
       : 'background:rgba(255,255,255,0.06); border-color:var(--border); color:var(--text-main);';
 
     chipsHtml += '' +
-      '<button type="button" class="btn-secondary" style="font-size:0.72rem; padding:0.3rem 0.55rem; ' + activeStyle + '" onclick="toggleExtraIngredientOnRecipe(\'' + escapeAttr(recipeId) + '\', \'' + escapeAttr(it.name) + '\')">' +
-        (isAdded ? '✓ ' : '+ ') + escapeAttr(it.name) +
+      '<button type="button" class="btn-secondary" style="font-size:0.72rem; padding:0.3rem 0.55rem; ' + activeStyle + '" onclick="toggleExtraIngredientOnRecipe(\'' + escapeAttr(recipeId) + '\', \'' + escapeAttr(item.name) + '\')">' +
+        (isAdded ? '✓ ' : '+ ') + escapeAttr(item.name) +
       '</button>';
   }
   chipsHtml += '</div>';
@@ -762,11 +915,33 @@ function renderIngredientPickerBox(recipeId) {
   return '' +
     '<div style="margin-top:0.65rem; padding:0.7rem; background:rgba(0,0,0,0.3); border:1px solid var(--border); border-radius:8px;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.4rem;">' +
-        '<span style="font-size:0.75rem; font-weight:700; color:var(--accent);">Puedes sumar cualquier producto disponible del Inventario para esta receta:</span>' +
+        '<span style="font-size:0.75rem; font-weight:700; color:var(--accent);">Ingredientes compatibles que tienes disponibles:</span>' +
         '<button type="button" class="inv-btn-mini" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(recipeId) + '\')">✕</button>' +
       '</div>' +
+      '<p style="font-size:0.7rem;color:var(--text-muted);margin:.35rem 0 0;">Los demás productos del inventario no se muestran porque no encajan con esta preparación.</p>' +
       chipsHtml +
     '</div>';
+}
+
+var KITCHEN_RECIPE_PREP_TIMES = {
+  des_1: "15 min", des_2: "15 min", des_3: "10 min", des_4: "15 min", des_5: "5 min",
+  alm_1: "30–35 min", alm_2: "25–30 min", alm_3: "25–30 min", alm_4: "50–60 min",
+  mer_1: "5 min", mer_2: "10–15 min", mer_3: "5 min",
+  cen_1: "20–25 min", cen_2: "15 min", cen_3: "20–25 min"
+};
+
+function getRecipePrepTime(recipe) {
+  return recipe && (recipe.prepTime || KITCHEN_RECIPE_PREP_TIMES[recipe.id]) || "15–20 min";
+}
+
+function recipesUseSameInventoryIngredients(a, b) {
+  if (!a || !b || a.moment !== b.moment) return false;
+  var aa = Array.isArray(a.ingredients) ? a.ingredients : [];
+  var bb = Array.isArray(b.ingredients) ? b.ingredients : [];
+  if (aa.length !== bb.length) return false;
+  return aa.every(function(ingredient) {
+    return bb.some(function(other) { return ingredientNamesMatch(ingredient.key, other.key); });
+  });
 }
 
 function renderKitchenModule(container) {
@@ -774,27 +949,47 @@ function renderKitchenModule(container) {
   if (!host) return;
 
   syncLowStockInventoryToShopping();
-    var baseFiltered = KITCHEN_RECIPES_DB.filter(function(rec) {
-    if (currentKitchenMoment === "todos") return true;
-    return rec.moment === currentKitchenMoment;
+  var inventoryItems = getAvailableInventoryItems();
+  var baseFiltered = KITCHEN_RECIPES_DB.filter(function(recipe) {
+    return currentKitchenMoment === "todos" || recipe.moment === currentKitchenMoment;
+  });
+  var staticRecipes = baseFiltered.filter(function(recipe) {
+    return evaluateRecipe(recipe).hasAny;
+  });
+  var dynamicRecipes = buildDynamicInventorySuggestions(currentKitchenMoment);
+  var combinedRecipes = staticRecipes.slice();
+
+  dynamicRecipes.forEach(function(recipe) {
+    if (!combinedRecipes.some(function(existing) { return recipesUseSameInventoryIngredients(existing, recipe); })) {
+      combinedRecipes.push(recipe);
+    }
   });
 
-  var dynamicOnes = buildDynamicInventorySuggestions(currentKitchenMoment);
-  var combinedRecipes = dynamicOnes.concat(baseFiltered);
-
-  var list = combinedRecipes.map(function(rec) {
-    var ev = evaluateRecipe(rec);
-    return { recipe: rec, pct: ev.pct, have: ev.have, missing: ev.missing, extras: ev.extras };
-  }).sort(function(a, b) {
+  var list = combinedRecipes.map(function(recipe) {
+    var evaluation = evaluateRecipe(recipe);
+    return {
+      recipe: recipe,
+      pct: evaluation.pct,
+      have: evaluation.have,
+      missing: evaluation.missing,
+      missingDetails: evaluation.missingDetails,
+      extras: evaluation.extras,
+      hasAny: evaluation.hasAny
+    };
+  }).filter(function(item) { return item.hasAny; }).sort(function(a, b) {
+    if (a.missing.length === 0 && b.missing.length > 0) return -1;
+    if (b.missing.length === 0 && a.missing.length > 0) return 1;
     return b.pct - a.pct;
   });
 
+  var readyRecipes = list.filter(function(item) { return item.missing.length === 0; });
+  var partialRecipes = list.filter(function(item) { return item.missing.length > 0; });
   var html = '' +
     '<div class="card" style="margin-bottom:0.85rem;">' +
       '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap;">' +
         '<div>' +
           '<h3 style="font-size:1rem; color:var(--accent); margin:0;">⚡ Cocina Inteligente</h3>' +
-          '<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Recetas según la comida y los productos que tienes. Puedes sumar otros ingredientes del inventario y se descuentan al cocinar.</p>' +
+          '<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Ideas creadas con tus productos. Primero verás lo que puedes cocinar ya; después, recetas que podrías completar añadiendo lo que falta.</p>' +
         '</div>' +
         '<div style="display:flex; flex-direction:column; gap:0.2rem; min-width:145px;">' +
           '<label for="kitchen-moment-select" style="font-size:0.7rem; color:var(--text-muted); font-weight:700;">Momento del día</label>' +
@@ -809,43 +1004,66 @@ function renderKitchenModule(container) {
       '</div>' +
     '</div>';
 
-  for (var i = 0; i < list.length; i++) {
-    var item = list[i];
-    var r = item.recipe;
-    var haveTxt = item.have.length > 0 ? item.have.join(", ") : "Ninguno";
-    var missingTxt = item.missing.length > 0 ? item.missing.join(", ") : "Ninguno (¡Todo disponible!)";
+  if (inventoryItems.length === 0) {
+    html += '<div class="card"><h4 style="color:var(--accent);">Tu inventario está vacío</h4>' +
+      '<p style="font-size:0.82rem;color:var(--text-muted);">Añade en Inventario lo que tienes en casa y Cocina preparará las propuestas con esos productos.</p></div>';
+    host.innerHTML = html;
+    return;
+  }
+
+  if (list.length === 0) {
+    html += '<div class="card"><h4 style="color:var(--accent);">Todavía no encuentro una combinación para estos productos</h4>' +
+      '<p style="font-size:0.82rem;color:var(--text-muted);">Prueba a registrar los alimentos con un nombre habitual, por ejemplo “huevos”, “arroz”, “pollo” o “verduras”.</p></div>';
+    host.innerHTML = html;
+    return;
+  }
+
+  function appendRecipeCard(item) {
+    var recipe = item.recipe;
+    var haveTxt = item.have.length > 0 ? item.have.join(" · ") : "No hay ingredientes registrados";
+    var missingTxt = item.missingDetails.length > 0 ? item.missingDetails.join(" · ") : "Tienes lo necesario";
     var extrasLine = item.extras.length > 0
       ? '<div style="font-size:0.74rem; color:#34d399; margin-bottom:0.35rem;"><b>Añadidos para descontar:</b> ' + escapeAttr(item.extras.join(", ")) + '</div>'
       : '';
-
-    var pickerHtml = (activeIngredientPickerRecipeId === r.id) ? renderIngredientPickerBox(r.id) : '';
+    var pickerHtml = (activeIngredientPickerRecipeId === recipe.id) ? renderIngredientPickerBox(recipe.id) : '';
+    var cookButton = item.missing.length === 0
+      ? '<button class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.75rem;" onclick="cookRecipeAndDiscount(\'' + escapeAttr(recipe.id) + '\')">🍽️ Cocinar y descontar</button>'
+      : '<button class="btn-secondary" type="button" disabled style="font-size:0.75rem;opacity:.65;cursor:not-allowed;">⏳ Aún faltan ingredientes</button>';
 
     html += '' +
       '<div class="recipe-card">' +
         '<div class="recipe-header">' +
-          '<span class="recipe-title">' + escapeAttr(r.name) + '</span>' +
+          '<span class="recipe-title">' + escapeAttr(recipe.name) + '</span>' +
           '<span class="recipe-match">' + item.pct + '% disponible</span>' +
         '</div>' +
         '<div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.35rem;">' +
-          '<b>Momento:</b> ' + escapeAttr(formatMomentLabel(r.moment)) +
-          (r.style ? (' · <span>' + escapeAttr(r.style) + '</span>') : '') +
+          '<b>Momento:</b> ' + escapeAttr(formatMomentLabel(recipe.moment)) +
+          (recipe.style ? (' · <span>' + escapeAttr(recipe.style) + '</span>') : '') +
         '</div>' +
-        '<div class="progress-bar-bg" style="margin-bottom:0.55rem;">' +
-          '<div class="progress-bar-fill" style="width:' + item.pct + '%;"></div>' +
-        '</div>' +
-        '<div style="font-size:0.76rem; margin-bottom:0.22rem;"><b>Tienes:</b> ' + escapeAttr(haveTxt) + '</div>' +
+        '<div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.45rem;"><b>⏱ Tiempo aproximado:</b> ' + escapeAttr(getRecipePrepTime(recipe)) + '</div>' +
+        '<div class="progress-bar-bg" style="margin-bottom:0.55rem;"><div class="progress-bar-fill" style="width:' + item.pct + '%;"></div></div>' +
+        '<div style="font-size:0.76rem; margin-bottom:0.22rem;"><b>En tu inventario:</b> ' + escapeAttr(haveTxt) + '</div>' +
         extrasLine +
-        '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.45rem;"><b>Te falta:</b> ' + escapeAttr(missingTxt) + '</div>' +
-        '<p style="font-size:0.78rem; color:var(--text-muted); line-height:1.38; margin-bottom:0.6rem;">' + escapeAttr(r.steps) + '</p>' +
+        '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.45rem;"><b>Falta para esta receta:</b> ' + escapeAttr(missingTxt) + '</div>' +
+        '<p style="font-size:0.78rem; color:var(--text-muted); line-height:1.38; margin-bottom:0.6rem;">' + escapeAttr(recipe.steps) + '</p>' +
         '<div style="display:flex; gap:0.45rem; flex-wrap:wrap;">' +
-          '<button class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.75rem;" onclick="cookRecipeAndDiscount(\'' + escapeAttr(r.id) + '\')">🍽️ Cocinar y descontar</button>' +
-          '<button class="btn-secondary" style="font-size:0.75rem;" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(r.id) + '\')">➕ Añadir ingredientes</button>' +
+          cookButton +
+          '<button class="btn-secondary" style="font-size:0.75rem;" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(recipe.id) + '\')">➕ Añadir ingredientes</button>' +
           (item.missing.length > 0
-            ? '<button class="btn-secondary" style="font-size:0.75rem;" onclick="sendRecipeMissingToCompra(\'' + escapeAttr(r.id) + '\')">🛒 Pasar faltantes a Compra</button>'
+            ? '<button class="btn-secondary" style="font-size:0.75rem;" onclick="sendRecipeMissingToCompra(\'' + escapeAttr(recipe.id) + '\')">🛒 Pasar faltantes a Compra</button>'
             : '') +
         '</div>' +
         pickerHtml +
       '</div>';
+  }
+
+  if (readyRecipes.length > 0) {
+    html += '<h4 style="font-size:.9rem;color:var(--accent);margin:.7rem 0;">🍽️ Puedes cocinar ahora</h4>';
+    readyRecipes.forEach(appendRecipeCard);
+  }
+  if (partialRecipes.length > 0) {
+    html += '<h4 style="font-size:.9rem;color:var(--text-muted);margin:1rem 0 .7rem;">🛒 Puedes completarlas con lo que falta</h4>';
+    partialRecipes.forEach(appendRecipeCard);
   }
 
   host.innerHTML = html;
