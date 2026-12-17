@@ -7,6 +7,22 @@
 var STORAGE_KEY_KITCHEN_MOMENT = "fpc_kitchen_moment_select_v1";
 var STORAGE_KEY_KITCHEN_EXTRAS = "fpc_kitchen_recipe_extras_v1";
 
+function loadKitchenView() {
+  try {
+    var saved = localStorage.getItem(STORAGE_KEY_KITCHEN_VIEW);
+    if (saved === "recetario") return saved;
+  } catch (e) {}
+  return "inventario";
+}
+
+function loadKitchenBookCategory() {
+  try {
+    var saved = localStorage.getItem("fpc_kitchen_book_category_v1");
+    if (saved) return saved;
+  } catch (e) {}
+  return "todos";
+}
+
 function loadKitchenMoment() {
   try {
     var saved = localStorage.getItem(STORAGE_KEY_KITCHEN_MOMENT);
@@ -220,6 +236,44 @@ var KITCHEN_RECIPES_DB = [
       { key: "verduras", deduct: 120 }
     ],
     steps: "Cocina la pechuga de pollo a la plancha hasta dorar por ambos lados y que quede jugosa por dentro; acompáñala de las verduras salteadas con sal, ajo o especias."
+  },
+  {
+    id: "alm_5",
+    name: "Pollo tikka masala con arroz",
+    moment: "almuerzo",
+    bookCategory: "plato",
+    servings: 2,
+    prepTime: "45 min",
+    style: "Plato especiado",
+    ingredients: [
+      { key: "pollo", label: "Pollo", deduct: 300, unit: "g" },
+      { key: "yogur", label: "Yogur natural", deduct: 100, unit: "g" },
+      { key: "arroz", label: "Arroz", deduct: 150, unit: "g" },
+      { key: "cebolla", label: "Cebolla", deduct: 80, unit: "g" },
+      { key: "tomate triturado", label: "Tomate triturado", deduct: 200, unit: "g" },
+      { key: "ajo", label: "Ajo", deduct: 1, unit: "ud" },
+      { key: "jengibre", label: "Jengibre", deduct: 5, unit: "g" },
+      { key: "garam masala", label: "Garam masala", deduct: 8, unit: "g" }
+    ],
+    steps: "Mezcla el yogur con el garam masala y el jengibre, incorpora el pollo en dados y déjalo marinar 15 minutos. Cuece el arroz siguiendo el envase. Sofríe la cebolla y el ajo picados; añade el tomate y cocina 5 minutos. Incorpora el pollo marinado y cocina a fuego medio hasta que esté completamente hecho. Sirve con el arroz."
+  },
+  {
+    id: "post_1",
+    name: "Tarta casera de calabaza",
+    moment: "merienda",
+    bookCategory: "postre",
+    servings: 8,
+    prepTime: "70 min",
+    style: "Postre · horno",
+    ingredients: [
+      { key: "calabaza", label: "Calabaza", deduct: 500, unit: "g" },
+      { key: "masa quebrada", label: "Masa quebrada", deduct: 1, unit: "ud" },
+      { key: "huevos", label: "Huevos", deduct: 2, unit: "ud" },
+      { key: "nata", label: "Nata", deduct: 200, unit: "ml" },
+      { key: "azucar", label: "Azúcar", deduct: 100, unit: "g" },
+      { key: "canela", label: "Canela", deduct: 2, unit: "g" }
+    ],
+    steps: "Precalienta el horno a 180 °C. Pincha la masa y hornéala 10 minutos. Cuece la calabaza hasta que esté tierna y tritúrala. Bate los huevos con la nata, el azúcar y la canela; mezcla con la calabaza y vierte sobre la masa. Hornea 35–45 minutos, hasta que el centro esté cuajado. Deja enfriar antes de cortar."
   }
 ];
 
@@ -428,20 +482,23 @@ function isIngredientInStock(ingredient) {
 
 function evaluateRecipe(recipe) {
   var reqs = getAllRecipeIngredients(recipe);
-  if (reqs.length === 0) return { pct: 0, have: [], missing: [], missingDetails: [], extras: [], hasAny: false };
-  var have = [], missing = [], missingDetails = [], extras = [], fullyAvailable = 0, hasAny = false;
+  if (reqs.length === 0) return { pct: 0, have: [], requiredDetails: [], missing: [], missingDetails: [], extras: [], hasAny: false };
+  var have = [], requiredDetails = [], missing = [], missingDetails = [], extras = [], fullyAvailable = 0, hasAny = false;
 
   for (var i = 0; i < reqs.length; i++) {
     var ing = reqs[i];
     var status = getIngredientAvailableAmount(ing);
     var required = Math.max(0, Number(ing.deduct) || 0);
     var enough = status.quantity + 0.000001 >= required;
+    var ingredientName = status.names.length ? status.names.join(" + ") : ing.label;
     if (ing.isExtra) extras.push(ing.label);
+
+    requiredDetails.push(ingredientName + " — " + formatKitchenQuantity(required, ing.unit));
 
     if (status.quantity > 0) {
       hasAny = true;
-      have.push((status.names.length ? status.names.join(" + ") : ing.label) + ": " +
-        formatKitchenQuantity(status.quantity, ing.unit) + " / " + formatKitchenQuantity(required, ing.unit));
+      have.push(ingredientName + ": " + formatKitchenQuantity(status.quantity, ing.unit) +
+        " / " + formatKitchenQuantity(required, ing.unit));
     }
 
     if (enough) {
@@ -456,6 +513,7 @@ function evaluateRecipe(recipe) {
   return {
     pct: Math.round((fullyAvailable / reqs.length) * 100),
     have: have,
+    requiredDetails: requiredDetails,
     missing: missing,
     missingDetails: missingDetails,
     extras: extras,
@@ -949,12 +1007,125 @@ function recipesUseSameInventoryIngredients(a, b) {
   });
 }
 
+function getRecipeBookCategory(recipe) {
+  if (recipe && recipe.bookCategory) return recipe.bookCategory;
+  if (recipe && recipe.moment === "desayuno") return "desayuno";
+  if (recipe && recipe.moment === "merienda") return "merienda";
+  return "plato";
+}
+
+function getRecipeBookCategoryLabel(category) {
+  if (category === "postre") return "Postre";
+  if (category === "desayuno") return "Desayuno";
+  if (category === "merienda") return "Merienda";
+  return "Plato";
+}
+
+function getRecipeBookIngredientDetails(recipe) {
+  return (recipe.ingredients || []).map(function(ingredient) {
+    var unit = ingredient.unit || getIngredientDefaultUnit(ingredient.key);
+    var amount = Math.max(0, Number(ingredient.deduct) || 0);
+    if (unit === "g" && amount > 0 && amount < 10) amount *= getPieceWeightGrams(ingredient.key);
+    return (ingredient.label || ingredient.key) + " — " + formatKitchenQuantity(amount, unit);
+  });
+}
+
+function renderKitchenBookContent() {
+  var recipes = KITCHEN_RECIPES_DB.filter(function(recipe) {
+    return currentKitchenBookCategory === "todos" || getRecipeBookCategory(recipe) === currentKitchenBookCategory;
+  });
+  var html = '' +
+    '<div class="card" style="margin-bottom:.75rem;">' +
+      '<h4 style="color:var(--accent);">📖 Recetario</h4>' +
+      '<p style="font-size:.76rem;color:var(--text-muted);">Colección para ojear, independiente de lo que tengas hoy en el inventario. Abre una receta para ver cantidades, tiempo y preparación.</p>' +
+      '<input id="kitchen-book-search" class="profile-input" type="search" placeholder="Buscar plato, postre o ingrediente..." value="' + escapeAttr(currentKitchenBookSearch) + '" oninput="filterKitchenBookCards(this.value)" style="margin:.45rem 0;width:100%;">' +
+      '<select class="profile-input" onchange="onKitchenBookCategoryChange(this.value)" aria-label="Filtrar recetario por categoría">' +
+        '<option value="todos"' + (currentKitchenBookCategory === "todos" ? " selected" : "") + '>Todos</option>' +
+        '<option value="plato"' + (currentKitchenBookCategory === "plato" ? " selected" : "") + '>Platos</option>' +
+        '<option value="postre"' + (currentKitchenBookCategory === "postre" ? " selected" : "") + '>Postres</option>' +
+        '<option value="desayuno"' + (currentKitchenBookCategory === "desayuno" ? " selected" : "") + '>Desayunos</option>' +
+        '<option value="merienda"' + (currentKitchenBookCategory === "merienda" ? " selected" : "") + '>Meriendas</option>' +
+      '</select>' +
+    '</div>' +
+    '<div id="kitchen-book-list">';
+
+  recipes.forEach(function(recipe) {
+    var category = getRecipeBookCategory(recipe);
+    var ingredientDetails = getRecipeBookIngredientDetails(recipe);
+    var searchText = normalizeIng([
+      recipe.name, category, recipe.moment, recipe.steps,
+      (recipe.ingredients || []).map(function(item) { return item.label || item.key; }).join(" ")
+    ].join(" "));
+    var servings = Number(recipe.servings) || 1;
+    html += '' +
+      '<details class="recipe-card kitchen-book-card" data-search="' + escapeAttr(searchText) + '" style="margin-bottom:.65rem;">' +
+        '<summary style="cursor:pointer;font-weight:800;">' + escapeAttr(recipe.name) +
+          '<span style="display:block;font-size:.72rem;color:var(--text-muted);font-weight:500;margin-top:.25rem;">' +
+            escapeAttr(getRecipeBookCategoryLabel(category)) + ' · ⏱ ' + escapeAttr(getRecipePrepTime(recipe)) + ' · Cantidades para ' + servings + (servings === 1 ? ' ración' : ' raciones') +
+          '</span>' +
+        '</summary>' +
+        '<div style="font-size:.78rem;margin-top:.65rem;"><b>Ingredientes y cantidades:</b><ul style="padding-left:1.15rem;margin:.35rem 0;">' +
+          ingredientDetails.map(function(line) { return '<li>' + escapeAttr(line) + '</li>'; }).join("") +
+        '</ul></div>' +
+        '<p style="font-size:.78rem;color:var(--text-muted);line-height:1.45;"><b>Preparación:</b> ' + escapeAttr(recipe.steps) + '</p>' +
+      '</details>';
+  });
+  html += '</div><p id="kitchen-book-no-results" style="display:none;font-size:.8rem;color:var(--text-muted);">No encuentro recetas con esa búsqueda.</p>';
+  return html;
+}
+
+function filterKitchenBookCards(value) {
+  currentKitchenBookSearch = String(value || "");
+  var query = normalizeIng(currentKitchenBookSearch);
+  var list = document.getElementById("kitchen-book-list");
+  if (!list) return;
+  var cards = list.querySelectorAll(".kitchen-book-card");
+  var shown = 0;
+  for (var i = 0; i < cards.length; i++) {
+    var matches = !query || normalizeIng(cards[i].getAttribute("data-search") || "").indexOf(query) !== -1;
+    cards[i].style.display = matches ? "" : "none";
+    if (matches) shown++;
+  }
+  var empty = document.getElementById("kitchen-book-no-results");
+  if (empty) empty.style.display = shown === 0 ? "" : "none";
+}
+
+function onKitchenBookCategoryChange(value) {
+  currentKitchenBookCategory = value || "todos";
+  try { localStorage.setItem("fpc_kitchen_book_category_v1", currentKitchenBookCategory); } catch (e) {}
+  renderKitchenModule(document.getElementById("seccion-dinamica"));
+}
+
+function onKitchenViewChange(value) {
+  currentKitchenView = value === "recetario" ? "recetario" : "inventario";
+  try { localStorage.setItem(STORAGE_KEY_KITCHEN_VIEW, currentKitchenView); } catch (e) {}
+  renderKitchenModule(document.getElementById("seccion-dinamica"));
+}
+
 function renderKitchenModule(container) {
   var host = container || document.getElementById('seccion-dinamica');
   if (!host) return;
 
-  syncLowStockInventoryToShopping();
+  if (currentKitchenView !== "recetario") syncLowStockInventoryToShopping();
   var inventoryItems = getAvailableInventoryItems();
+  var html = '' +
+    '<div class="card" style="margin-bottom:.85rem;">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:.6rem;flex-wrap:wrap;">' +
+        '<div><h3 style="font-size:1rem;color:var(--accent);margin:0;">⚡ Cocina Inteligente</h3>' +
+          '<p style="font-size:.75rem;color:var(--text-muted);margin-top:.2rem;">Recetas claras para cocinar con lo que hay o para ojear nuevas ideas.</p></div>' +
+        '<div style="display:flex;gap:.4rem;flex-wrap:wrap;">' +
+          '<button type="button" class="' + (currentKitchenView === "inventario" ? "btn-submit" : "btn-secondary") + '" onclick="onKitchenViewChange(\'inventario\')">🥕 Con mi inventario</button>' +
+          '<button type="button" class="' + (currentKitchenView === "recetario" ? "btn-submit" : "btn-secondary") + '" onclick="onKitchenViewChange(\'recetario\')">📖 Recetario</button>' +
+        '</div>' +
+      '</div>' +
+    '</div>';
+
+  if (currentKitchenView === "recetario") {
+    html += renderKitchenBookContent();
+    host.innerHTML = html;
+    return;
+  }
+
   var baseFiltered = KITCHEN_RECIPES_DB.filter(function(recipe) {
     return currentKitchenMoment === "todos" || recipe.moment === currentKitchenMoment;
   });
@@ -976,6 +1147,7 @@ function renderKitchenModule(container) {
       recipe: recipe,
       pct: evaluation.pct,
       have: evaluation.have,
+      requiredDetails: evaluation.requiredDetails,
       missing: evaluation.missing,
       missingDetails: evaluation.missingDetails,
       extras: evaluation.extras,
@@ -989,36 +1161,28 @@ function renderKitchenModule(container) {
 
   var readyRecipes = list.filter(function(item) { return item.missing.length === 0; });
   var partialRecipes = list.filter(function(item) { return item.missing.length > 0; });
-  var html = '' +
-    '<div class="card" style="margin-bottom:0.85rem;">' +
-      '<div style="display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap;">' +
-        '<div>' +
-          '<h3 style="font-size:1rem; color:var(--accent); margin:0;">⚡ Cocina Inteligente</h3>' +
-          '<p style="font-size:0.75rem; color:var(--text-muted); margin-top:0.2rem;">Ideas creadas con tus productos. Primero verás lo que puedes cocinar ya; después, recetas que podrías completar añadiendo lo que falta.</p>' +
-        '</div>' +
-        '<div style="display:flex; flex-direction:column; gap:0.2rem; min-width:145px;">' +
-          '<label for="kitchen-moment-select" style="font-size:0.7rem; color:var(--text-muted); font-weight:700;">Momento del día</label>' +
-          '<select id="kitchen-moment-select" class="profile-input" style="padding:0.42rem 0.6rem; font-size:0.82rem;" onchange="onKitchenMomentChange(this.value)">' +
-            '<option value="todos"' + (currentKitchenMoment === "todos" ? " selected" : "") + '>Todos</option>' +
-            '<option value="desayuno"' + (currentKitchenMoment === "desayuno" ? " selected" : "") + '>Desayuno</option>' +
-            '<option value="almuerzo"' + (currentKitchenMoment === "almuerzo" ? " selected" : "") + '>Almuerzo</option>' +
-            '<option value="merienda"' + (currentKitchenMoment === "merienda" ? " selected" : "") + '>Merienda</option>' +
-            '<option value="cena"' + (currentKitchenMoment === "cena" ? " selected" : "") + '>Cena</option>' +
-          '</select>' +
-        '</div>' +
-      '</div>' +
+  html += '' +
+    '<div class="card" style="margin-bottom:.75rem;">' +
+      '<label for="kitchen-moment-select" style="font-size:.72rem;color:var(--text-muted);font-weight:700;">Momento del día</label>' +
+      '<select id="kitchen-moment-select" class="profile-input" style="padding:.42rem .6rem;font-size:.82rem;" onchange="onKitchenMomentChange(this.value)">' +
+        '<option value="todos"' + (currentKitchenMoment === "todos" ? " selected" : "") + '>Todos</option>' +
+        '<option value="desayuno"' + (currentKitchenMoment === "desayuno" ? " selected" : "") + '>Desayuno</option>' +
+        '<option value="almuerzo"' + (currentKitchenMoment === "almuerzo" ? " selected" : "") + '>Almuerzo</option>' +
+        '<option value="merienda"' + (currentKitchenMoment === "merienda" ? " selected" : "") + '>Merienda</option>' +
+        '<option value="cena"' + (currentKitchenMoment === "cena" ? " selected" : "") + '>Cena</option>' +
+      '</select>' +
     '</div>';
 
   if (inventoryItems.length === 0) {
     html += '<div class="card"><h4 style="color:var(--accent);">Tu inventario está vacío</h4>' +
-      '<p style="font-size:0.82rem;color:var(--text-muted);">Añade en Inventario lo que tienes en casa y Cocina preparará las propuestas con esos productos.</p></div>';
+      '<p style="font-size:.82rem;color:var(--text-muted);">Añade en Inventario lo que tienes en casa y Cocina preparará las propuestas con esos productos. Si quieres explorar sin depender del inventario, abre el recetario.</p></div>';
     host.innerHTML = html;
     return;
   }
 
   if (list.length === 0) {
     html += '<div class="card"><h4 style="color:var(--accent);">Todavía no encuentro una combinación para estos productos</h4>' +
-      '<p style="font-size:0.82rem;color:var(--text-muted);">Prueba a registrar los alimentos con un nombre habitual, por ejemplo “huevos”, “arroz”, “pollo” o “verduras”.</p></div>';
+      '<p style="font-size:.82rem;color:var(--text-muted);">Prueba a registrar los alimentos con un nombre habitual, por ejemplo “huevos”, “arroz”, “pollo” o “verduras”. También puedes ojear el recetario.</p></div>';
     host.innerHTML = html;
     return;
   }
@@ -1026,39 +1190,38 @@ function renderKitchenModule(container) {
   function appendRecipeCard(item) {
     var recipe = item.recipe;
     var haveTxt = item.have.length > 0 ? item.have.join(" · ") : "No hay ingredientes registrados";
+    var amountTxt = item.requiredDetails.length > 0 ? item.requiredDetails.join(" · ") : "Sin cantidades guardadas";
     var missingTxt = item.missingDetails.length > 0 ? item.missingDetails.join(" · ") : "Tienes lo necesario";
     var extrasLine = item.extras.length > 0
-      ? '<div style="font-size:0.74rem; color:#34d399; margin-bottom:0.35rem;"><b>Añadidos para descontar:</b> ' + escapeAttr(item.extras.join(", ")) + '</div>'
+      ? '<div style="font-size:.74rem;color:#34d399;margin-bottom:.35rem;"><b>Añadidos para descontar:</b> ' + escapeAttr(item.extras.join(", ")) + '</div>'
       : '';
     var pickerHtml = (activeIngredientPickerRecipeId === recipe.id) ? renderIngredientPickerBox(recipe.id) : '';
     var cookButton = item.missing.length === 0
-      ? '<button class="btn-submit" style="font-size:0.75rem; padding:0.4rem 0.75rem;" onclick="cookRecipeAndDiscount(\'' + escapeAttr(recipe.id) + '\')">🍽️ Cocinar y descontar</button>'
-      : '<button class="btn-secondary" type="button" disabled style="font-size:0.75rem;opacity:.65;cursor:not-allowed;">⏳ Aún faltan ingredientes</button>';
+      ? '<button class="btn-submit" style="font-size:.75rem;padding:.4rem .75rem;" onclick="cookRecipeAndDiscount(\'' + escapeAttr(recipe.id) + '\')">🍽️ Cocinar y descontar</button>'
+      : '<button class="btn-secondary" type="button" disabled style="font-size:.75rem;opacity:.65;cursor:not-allowed;">⏳ Aún faltan ingredientes</button>';
 
     html += '' +
       '<div class="recipe-card">' +
-        '<div class="recipe-header">' +
-          '<span class="recipe-title">' + escapeAttr(recipe.name) + '</span>' +
-          '<span class="recipe-match">' + item.pct + '% disponible</span>' +
-        '</div>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.35rem;">' +
+        '<div class="recipe-header"><span class="recipe-title">' + escapeAttr(recipe.name) + '</span>' +
+          '<span class="recipe-match">' + item.pct + '% disponible</span></div>' +
+        '<div style="font-size:.72rem;color:var(--text-muted);margin-bottom:.35rem;">' +
           '<b>Momento:</b> ' + escapeAttr(formatMomentLabel(recipe.moment)) +
-          (recipe.style ? (' · <span>' + escapeAttr(recipe.style) + '</span>') : '') +
+          (recipe.style ? (' · ' + escapeAttr(recipe.style)) : '') +
         '</div>' +
-        '<div style="font-size:0.72rem; color:var(--text-muted); margin-bottom:0.45rem;"><b>⏱ Tiempo aproximado:</b> ' + escapeAttr(getRecipePrepTime(recipe)) + '</div>' +
-        '<div class="progress-bar-bg" style="margin-bottom:0.55rem;"><div class="progress-bar-fill" style="width:' + item.pct + '%;"></div></div>' +
-        '<div style="font-size:0.76rem; margin-bottom:0.22rem;"><b>En tu inventario:</b> ' + escapeAttr(haveTxt) + '</div>' +
+        '<div style="font-size:.72rem;color:var(--text-muted);margin-bottom:.45rem;"><b>⏱ Tiempo aproximado:</b> ' + escapeAttr(getRecipePrepTime(recipe)) + ' · ' + (Number(recipe.servings) || 1) + ((Number(recipe.servings) || 1) === 1 ? ' ración' : ' raciones') + '</div>' +
+        '<div class="progress-bar-bg" style="margin-bottom:.55rem;"><div class="progress-bar-fill" style="width:' + item.pct + '%;"></div></div>' +
+        '<div style="font-size:.76rem;margin-bottom:.3rem;"><b>Cantidades de la receta:</b> ' + escapeAttr(amountTxt) + '</div>' +
+        '<div style="font-size:.76rem;margin-bottom:.3rem;"><b>En tu inventario:</b> ' + escapeAttr(haveTxt) + '</div>' +
         extrasLine +
-        '<div style="font-size:0.76rem; color:var(--text-muted); margin-bottom:0.45rem;"><b>Falta para esta receta:</b> ' + escapeAttr(missingTxt) + '</div>' +
-        '<p style="font-size:0.78rem; color:var(--text-muted); line-height:1.38; margin-bottom:0.6rem;">' + escapeAttr(recipe.steps) + '</p>' +
-        '<div style="display:flex; gap:0.45rem; flex-wrap:wrap;">' +
+        '<div style="font-size:.76rem;color:var(--text-muted);margin-bottom:.45rem;"><b>Falta para esta receta:</b> ' + escapeAttr(missingTxt) + '</div>' +
+        '<p style="font-size:.78rem;color:var(--text-muted);line-height:1.38;margin-bottom:.6rem;">' + escapeAttr(recipe.steps) + '</p>' +
+        '<div style="display:flex;gap:.45rem;flex-wrap:wrap;">' +
           cookButton +
-          '<button class="btn-secondary" style="font-size:0.75rem;" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(recipe.id) + '\')">➕ Añadir ingredientes</button>' +
+          '<button class="btn-secondary" style="font-size:.75rem;" onclick="toggleRecipeIngredientPicker(\'' + escapeAttr(recipe.id) + '\')">➕ Añadir ingredientes</button>' +
           (item.missing.length > 0
-            ? '<button class="btn-secondary" style="font-size:0.75rem;" onclick="sendRecipeMissingToCompra(\'' + escapeAttr(recipe.id) + '\')">🛒 Pasar faltantes a Compra</button>'
+            ? '<button class="btn-secondary" style="font-size:.75rem;" onclick="sendRecipeMissingToCompra(\'' + escapeAttr(recipe.id) + '\')">🛒 Pasar faltantes a Compra</button>'
             : '') +
-        '</div>' +
-        pickerHtml +
+        '</div>' + pickerHtml +
       '</div>';
   }
 
@@ -1083,3 +1246,6 @@ window.sendRecipeMissingToCompra = sendRecipeMissingToCompra;
 window.addMissingIngredientsToShopping = addMissingIngredientsToShopping;
 window.syncLowStockInventoryToShopping = syncLowStockInventoryToShopping;
 window.getInventoryReorderThreshold = getInventoryReorderThreshold;
+window.onKitchenViewChange = onKitchenViewChange;
+window.onKitchenBookCategoryChange = onKitchenBookCategoryChange;
+window.filterKitchenBookCards = filterKitchenBookCards;
